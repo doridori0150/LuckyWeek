@@ -1,2 +1,4 @@
 .review/
 .DS_Store
+tools/.flow-backup/
+__pycache__/

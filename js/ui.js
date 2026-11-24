@@ -16,8 +16,8 @@ function h(tag, props, ...kids) {
   for (const c of kids.flat(9)) { if (c == null || c === false) continue; e.append(c.nodeType ? c : document.createTextNode(String(c))); }
   return e;
 }
-const won = (n) => { n = Math.floor(n); if (Math.abs(n) >= 1e8) { const v = n / 1e8; return (Math.abs(v) >= 100 ? Math.round(v).toLocaleString('ko-KR') : v.toFixed(2).replace(/\.?0+$/, '')) + '억 원'; } return n.toLocaleString('ko-KR') + '원'; };
-const wonS = (n) => { n = Math.floor(n); const a = Math.abs(n); if (a >= 1e8) return (n / 1e8).toFixed(a >= 1e9 ? 0 : 1).replace(/\.0$/, '') + '억'; if (a >= 1e4) return (n / 1e4).toFixed(a >= 1e5 ? 0 : 1).replace(/\.0$/, '').replace(/\B(?=(\d{3})+(?!\d))/g, ',') + '만'; return n.toLocaleString('ko-KR'); };
+const won = (n) => { n = Math.floor(n); if (Math.abs(n) >= 1e12) { const v = n / 1e12; return (Math.abs(v) >= 100 ? Math.round(v).toLocaleString('ko-KR') : v.toFixed(2).replace(/\.?0+$/, '')) + '조 원'; } if (Math.abs(n) >= 1e8) { const v = n / 1e8; return (Math.abs(v) >= 100 ? Math.round(v).toLocaleString('ko-KR') : v.toFixed(2).replace(/\.?0+$/, '')) + '억 원'; } return n.toLocaleString('ko-KR') + '원'; };
+const wonS = (n) => { n = Math.floor(n); const a = Math.abs(n); if (a >= 1e12) return (n / 1e12).toFixed(a >= 1e13 ? 0 : 1).replace(/\.0$/, '') + '조'; if (a >= 1e8) return (n / 1e8).toFixed(a >= 1e9 ? 0 : 1).replace(/\.0$/, '') + '억'; if (a >= 1e4) return (n / 1e4).toFixed(a >= 1e5 ? 0 : 1).replace(/\.0$/, '').replace(/\B(?=(\d{3})+(?!\d))/g, ',') + '만'; return n.toLocaleString('ko-KR'); };
 const pct = (p) => { const v = p * 100; return (v >= 10 ? v.toFixed(0) : v >= 1 ? v.toFixed(1) : v >= 0.01 ? v.toFixed(2) : v > 0 ? v.toPrecision(1) : '0') + '%'; };
 const wait = (ms) => new Promise((r) => setTimeout(r, META.opt.fast ? ms * 0.4 : ms));
 
@@ -43,7 +43,7 @@ function spr(kind, bundle, id, w, hh, fallback) {
 }
 const relicIco = (id, scale) => { const d = relicDef(id), i = ico(d.b, id, scale); i._ph = d.name; return i; };
 const cheatIco = (id, scale) => { const i = ico('cheat', id, scale); i._ph = cheatDef(id).name; return i; };
-const relicTip = (id) => { const d = relicDef(id); return `<div class="tt-name">${d.name}</div><div class="tt-sub"><span class="rar rar-${d.rar}">${RARITY[d.rar].ko}</span> ${TAGS[d.tag]} 유물</div><div class="tt-desc">${d.desc}</div>`; };
+const relicTip = (id) => { const d = relicDef(id), n = G && SETS.tags.includes(d.tag) ? setCount(d.tag) : -1; return `<div class="tt-name">${d.name}</div><div class="tt-sub"><span class="rar rar-${d.rar}">${RARITY[d.rar].ko}</span> ${TAGS[d.tag]} 유물</div><div class="tt-desc">${d.desc}</div>` + (n >= 0 ? `<div class="tt-sub">${TAGS[d.tag]} 세트 ${n}개 — ${SETS.luckAt}개: 당첨 확률 +${Math.round(SETS.luck * 100)}% · ${SETS.payAt}개: 당첨금 +${Math.round(SETS.pay * 100)}%</div>` : ''); };
 const cheatTip = (id) => { const d = cheatDef(id); return `<div class="tt-name">${d.name}</div><div class="tt-sub">치트 · ${d.use === 'now' ? '누르면 바로' : '쓰면 대기'}</div><div class="tt-desc">${d.desc}</div>`; };
 
 // ── 단추 ──
@@ -173,7 +173,7 @@ function hud() {
   const days = h('div', { class: 'days' }, DAYS.map((d, i) => h('span', { class: 'day' + (i === G.day ? ' now' : i < G.day ? ' past' : '') + (i >= 4 ? ' race' : ''), tip: `<div class="tt-name">${d}요일</div><div class="tt-desc">${[DAY_MARK[i] ? DAY_MARK[i][1] : '', i >= 4 ? '경마장 여는 날' : ''].filter(Boolean).join('<br>') || '추첨 없는 날'}</div>` }, d, DAY_MARK[i] && h('i', { class: 'mk ' + DAY_MARK[i][0] }))));
   const stam = h('div', { class: 'stam', tip: '<div class="tt-name">체력</div><div class="tt-desc">복권 한 번에 1, 알바에 2가 든다.<br>자고 나면 다시 찬다.</div>' }, ico('ui', 'stamina', 0.5), h('b', { class: G.stamina <= 0 ? 'zero' : '' }, G.stamina));
   top.append(
-    h('div', { class: 'wk' }, G.week + '주차'), days,
+    h('div', { class: 'wk', tip: `<div class="tt-name">${SEASONS[seasonOf()]} · ${monthOf()}월 ${monthWeek()}주</div><div class="tt-desc">${chapterNow().name}까지 ${Math.max(0, chapterNow().w - G.week + 1)}주${isBoss() ? '<br><b>대목 주</b> — 목표가 크다' : ''}</div>` }, G.week + '주차'), h('div', { class: 'ssn s' + seasonOf() + (isBoss() ? ' boss' : '') }, isBoss() ? '대목' : SEASONS[seasonOf()]), days,
     h('div', { class: 'tgt', tip: () => `<div class="tt-name">이번 주 목표</div><div class="tt-desc">일요일 밤까지 <b>${won(target())}</b>이 있어야 한다.${G.loan.owed ? '<br>이 중 사채 ' + won(G.loan.owed) : ''}<br>지금 ${won(G.money)} · ${G.money >= target() ? '채웠다' : '모자란 돈 ' + won(target() - G.money)}</div>` }, h('div', { class: 'tgt-bar' }, h('div', { id: 'hud-fill' }), h('span', { id: 'hud-target' }))),
     h('div', { class: 'money' }, ico('ui', 'won', 0.5), h('b', { id: 'hud-money' })),
     stam,
@@ -218,6 +218,8 @@ function luckFx() {
   if (!G) return; let d = 500;
   if (G.missionJust) { G.missionJust = false; strip('mission', '오늘의 도전 달성', `${G.mission.text} · +${won(G.mission.reward)}`, d); d += 1500; }
   if (G.bingoJust) { const b = G.bingoJust; G.bingoJust = null; if (b.pay) { strip('bingo', b.full ? '빙고판을 다 채웠다!' : `빙고 ${b.lines}줄!`, `행운 번호 ${b.num} · +${won(b.pay)}`, d); d += 1500; } else strip('num', '행운 번호 ' + b.num, b.dup ? '이미 찍은 칸' : '빙고판에 찍었다', 200); }
+  if (G.questJust) { G.questJust = false; const q = G.quest; strip('mission', `의뢰 해결 · ${q.who}`, `${q.text} · +${won(q.reward)}${q.gift ? ` · 선물 「${q.gift}」` : ''}`, d); d += 1500; }
+  if (G.achJust && G.achJust.length) for (const id of G.achJust.splice(0)) { const x = ACH.find((q) => q.id === id); if (x) { strip('ach', '업적 · ' + x.name, `${x.desc} · 멸치 +${x.fish}`, d); d += 1500; } }
   if (G.feverStart) { G.feverStart = false; strip('fever', '피버 타임!', `다음 ${FEVER.plays}판 당첨금 ×${FEVER.mult} · 당첨 확률 +${Math.round(FEVER.luck * 100)}%`, d); }
 }
 let CTX = null;      // 아랫줄 오른쪽 단추(화면마다)
@@ -258,7 +260,8 @@ function coach(target, html, onSkip) {
   document.querySelectorAll('.coach-hi').forEach((x) => x.classList.remove('coach-hi'));
   if (!target) return;
   target.classList.add('coach-hi');
-  const c = h('div', { class: 'coach' }, h('div', { class: 'coach-t', html }), (() => { const b = h('button', { class: 'coach-x' }, '길잡이 끄기'); b.onclick = (e) => { e.stopPropagation(); SFX.back(); onSkip(); }; return b; })());
+  const face = h('img', { class: 'coach-face', src: 'assets/mascot/boki/idle.png', width: 64, height: 64, draggable: 'false', alt: '' }); face.onerror = () => { face.remove(); c.classList.remove('has-face'); };
+  const c = h('div', { class: 'coach has-face' }, h('i', { class: 'coach-fbox' }, face), h('div', { class: 'coach-t', html }), (() => { const b = h('button', { class: 'coach-x' }, '길잡이 끄기'); b.onclick = (e) => { e.stopPropagation(); SFX.back(); onSkip(); }; return b; })());
   $('#screen').append(c);
   requestAnimationFrame(() => {
     const sr = $('#screen').getBoundingClientRect(), r = target.getBoundingClientRect();

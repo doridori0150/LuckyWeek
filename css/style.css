@@ -573,3 +573,145 @@ s { color: var(--steel); margin-left: 3px; font-family: G9; font-size: 9px; }
 .modal .col.bingo { flex-direction: row; }
 .bg-side { flex: none; } .bg-grid { flex: none; }
 .btn.withico { display: flex; align-items: center; justify-content: center; gap: 2px; padding-top: 0; padding-bottom: 0; } .btn.withico img { width: 24px; height: 24px; image-rendering: pixelated; }
+
+/* ── 컷신(도트 만화 컷 + 글 상자) ── */
+.cut { position: absolute; inset: 0; background: var(--ink); overflow: hidden; cursor: pointer; }
+.cut-art, .cut-pic { position: absolute; left: 0; top: 0; width: 640px; height: 360px; }
+.cut-pic { animation: cutin .3s steps(5); }
+.cut-pic img { display: block; image-rendering: pixelated; }
+.cut-ph { width: 640px; height: 360px; background: linear-gradient(var(--ink), var(--navy)); display: flex; align-items: flex-start; justify-content: center; padding-top: 70px; }
+.cut-frame { position: absolute; inset: 0; border: 5px solid var(--white); box-shadow: inset 0 0 0 3px var(--ink); pointer-events: none; }
+@keyframes cutin { from { transform: translateX(28px); opacity: 0; } }
+.cut-pic.fx-shake { animation: cutin .3s steps(5), cutshake .45s steps(9) .3s; }
+@keyframes cutshake { 0%, 100% { transform: none; } 20% { transform: translate(-5px, 2px); } 40% { transform: translate(5px, -2px); } 60% { transform: translate(-3px, -1px); } 80% { transform: translate(3px, 1px); } }
+.cut-pic.fx-flicker img { animation: cutflick 1.3s steps(1); }
+@keyframes cutflick { 0%, 24%, 52% { filter: brightness(1.5); } 12%, 38%, 70% { filter: brightness(.45); } 100% { filter: none; } }
+.cut-pic.fx-flash::after { content: ''; position: absolute; inset: 0; background: var(--white); animation: cutflash .6s steps(6) forwards; }
+@keyframes cutflash { from { opacity: 1; } to { opacity: 0; } }
+.cut-box { position: absolute; left: 20px; right: 20px; bottom: 16px; min-height: 58px; background: var(--paper); color: var(--ink); border: 3px solid var(--ink); box-shadow: 4px 4px 0 var(--ink); padding: 9px 12px 8px; }
+.cut-text { font: 14px/20px G14; min-height: 40px; padding-right: 14px; } .cut-text b { color: var(--red-dk); }
+.cut-next { position: absolute; right: 8px; bottom: 6px; } .cut-more { font: normal 9px/10px G9; color: var(--steel); animation: cutblink .8s steps(2) infinite; } @keyframes cutblink { 50% { opacity: .15; } }
+.cut-who { position: absolute; left: 10px; top: -13px; height: 16px; padding: 0 6px; background: var(--ink); color: var(--yellow); font: bold 11px/16px G11; display: none; }
+.cut.say .cut-who { display: block; }
+.cut.say .cut-box { background: var(--white); border-radius: 10px; }
+.cut.say.boki .cut-box { left: 150px; }
+.cut.say.boki .cut-box::before { content: ''; position: absolute; left: -15px; bottom: 16px; border: 7px solid transparent; border-right: 9px solid var(--ink); }
+.cut.say.boki .cut-box::after { content: ''; position: absolute; left: -9px; bottom: 18px; border: 5px solid transparent; border-right: 7px solid var(--white); }
+.cut.say.me .cut-box { background: var(--mist); border-style: dashed; } .cut.say.me .cut-text { color: var(--slate); }
+.cut-face { position: absolute; left: 18px; bottom: 10px; width: 128px; height: 128px; pointer-events: none; }
+.cut-face .spr { animation: cutface .2s steps(3); image-rendering: pixelated; } @keyframes cutface { from { transform: translateY(10px); } }
+.cut-dots { position: absolute; left: 14px; top: 13px; display: flex; gap: 4px; } .cut-dots i { width: 6px; height: 6px; background: var(--steel); border: 1px solid var(--ink); } .cut-dots i.on { background: var(--yellow); }
+.btn.cut-skip { position: absolute; right: 13px; top: 12px; height: 16px; font: 9px/10px G9; background: var(--ink); color: var(--mist); border-color: var(--steel); box-shadow: none; }
+.btn.cut-skip:hover { color: var(--white); background: var(--navy); }
+
+/* ── 도우미 고양이 복이 ── */
+.room-cat { position: absolute; left: 238px; top: 124px; width: 64px; height: 64px; z-index: 4; cursor: pointer; }
+.room-cat img { image-rendering: pixelated; display: block; } .room-cat:hover { filter: brightness(1.15); }
+.room-say { position: absolute; right: 6px; top: 62px; max-width: 190px; z-index: 5; background: var(--white); color: var(--ink); border: 2px solid var(--ink); box-shadow: 2px 2px 0 var(--ink); padding: 4px 6px; font: 11px/14px G11; animation: pop .15s steps(3); display: flex; flex-direction: column; gap: 1px; }
+.room-say > b { font: normal 9px/10px G9; color: var(--orange); } .room-say span b { color: var(--red-dk); }
+.room-say::after { content: ''; position: absolute; right: 30px; bottom: -8px; border: 4px solid transparent; border-top-color: var(--ink); }
+.coach.has-face { padding-left: 44px; min-height: 42px; }
+.coach-fbox { position: absolute; left: 5px; top: 5px; width: 34px; height: 30px; overflow: hidden; background: var(--navy); border: 1px solid var(--yellow); }
+.coach .coach-fbox img { position: absolute; left: -15px; top: -9px; max-width: none; image-rendering: pixelated; }
+.boki-row { display: flex; align-items: center; gap: 6px; } .boki-row img { image-rendering: pixelated; flex: none; }
+.boki-say { background: var(--white); border: 2px solid var(--ink); padding: 4px 8px; font: 11px/14px G11; position: relative; } .boki-say b { color: var(--red-dk); }
+
+/* 주간 안내: 새로 열린 곳이 있으면 두 칸(왼쪽 목표, 오른쪽 소식) */
+.modal-body > .intro.wi-two { flex-direction: row; align-items: flex-start; gap: 10px; }
+.wi-two .wi-main { width: 170px; flex: none; gap: 6px; } .wi-two .wi-news { flex: 1; min-width: 0; gap: 5px; }
+.wi-news .newv { align-items: flex-start; } .wi-news .newv b { width: 62px; font: bold 9px/12px G9; } .wi-news .newv span { flex: 1; min-width: 0; }
+.wi-news .boki-row img { margin: -6px 0 -4px -4px; } .wi-news .boki-say { flex: 1; }
+.wi-news .panel { padding: 4px 6px; }
+.modal .col.bingo .bg-side { flex: 1; width: auto; min-width: 0; }   /* 빙고 창: 글 칸이 남는 폭을 다 쓴다 */
+
+/* ── 영구 성장: 멸치 · 복이의 스킬 · 업적 ── */
+.fish { display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; }
+.fish i { display: inline-block; width: 11px; height: 5px; background: var(--mist); border: 1px solid var(--ink); border-radius: 50% 2px 2px 50%; position: relative; margin-right: 3px; box-shadow: inset 0 -2px 0 var(--fog); }
+.fish i::after { content: ''; position: absolute; right: -5px; top: -2px; border: 4px solid transparent; border-right-color: var(--ink); border-left: 0; }
+.fish i::before { content: ''; position: absolute; left: 2px; top: 1px; width: 1px; height: 1px; background: var(--ink); }
+.modal.xwide { width: 560px; }
+.skills .boki-row img { margin: -6px 0; } .skills .boki-say { flex: 1; } .dim-t { color: var(--steel); }
+.fishbig { font: 14px/16px G14; background: var(--navy); color: var(--white); border: 2px solid var(--ink); padding: 6px 10px; }
+.modal-body .sk-cols { display: flex; flex-direction: row; gap: 6px; align-items: flex-start; }
+.skills { gap: 5px; } .sk .btn .fish { margin-right: 4px; }
+.sk-col { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.sk { background: var(--white); border: 2px solid var(--ink); padding: 3px 5px 4px; display: flex; flex-direction: column; gap: 2px; }
+.sk.full { background: var(--cream); }
+.sk-head { display: flex; justify-content: space-between; align-items: center; } .sk-head b { font: bold 11px/13px G11; }
+.pips { display: flex; gap: 2px; } .pips i { width: 6px; height: 6px; border: 1px solid var(--ink); background: var(--mist); } .pips i.on { background: var(--orange); }
+.sk-desc { font: 9px/11px G9; color: var(--brown); min-height: 22px; } .sk-desc b { color: var(--red-dk); }
+.sk .btn { height: 18px; align-self: flex-end; display: inline-flex; align-items: center; } .sk .room-own { align-self: flex-end; }
+.btn .fish { vertical-align: middle; }
+.sc-pick { gap: 4px; color: var(--mist); font: 11px/14px G11; }
+.strip.ach { background: var(--plum); color: var(--white); }
+.runmeta { min-width: 190px; } .runmeta .kv b.plus { font: 9px/11px G9; font-weight: normal; }
+.endscr .row.top { align-items: flex-start; gap: 8px; }
+.coll .tabs { margin-left: 0; } .coll-body { display: flex; flex-direction: column; gap: 5px; min-height: 150px; }
+.coll-row { display: flex; flex-direction: row !important; align-items: center; gap: 8px; } .coll-row > b { width: 96px; font: bold 11px/14px G11; }
+.ach-list { max-height: 176px; overflow-y: auto; display: grid !important; grid-template-columns: 1fr 1fr; gap: 2px 6px !important; padding-right: 2px; }
+.ach { display: grid; grid-template-columns: 30px 1fr auto; grid-template-rows: auto auto; column-gap: 4px; align-items: center; background: var(--white); border: 1px solid var(--fog); padding: 2px 4px; opacity: .6; }
+.ach.on { opacity: 1; border-color: var(--ink); background: var(--cream); }
+.ach b { font: bold 11px/13px G11; } .ach > span { font: 9px/11px G9; color: var(--brown); grid-column: 2; } .ach .ach-f { grid-column: 3; grid-row: 1 / 3; color: var(--ink); }
+.ach-k { grid-row: 1 / 3; font: normal 9px/12px G9; text-align: center; background: var(--steel); color: var(--white); } .ach-k.k-r { background: var(--blue-dk); } .ach-k.k-h { background: var(--plum); }
+/* 스킬 카드: 설명 옆에 단추(세로로 쌓으면 창이 화면을 넘는다) */
+.sk { display: grid; grid-template-columns: 1fr auto; column-gap: 4px; row-gap: 1px; align-items: end; }
+.sk .sk-head { grid-column: 1 / 3; } .sk .sk-desc { min-height: 0; align-self: start; } .sk .btn, .sk .room-own { align-self: end; }
+.skills .boki-row img { width: 48px; height: 48px; margin: -4px 0; }
+
+/* 윗줄 계절 표시 · 대목 주 */
+.ssn { height: 16px; padding: 0 4px; font: normal 9px/14px G9; border: 1px solid var(--ink); background: var(--pink); color: var(--ink); white-space: nowrap; }
+.ssn.s1 { background: var(--green); } .ssn.s2 { background: var(--orange); } .ssn.s3 { background: var(--cyan); } .ssn.boss { background: var(--red); color: var(--white); }
+
+/* 대목 규칙 · 달력 행사 · 전화 */
+.wrule { font: 9px/12px G9; padding: 1px 4px; background: var(--mist); border: 1px solid var(--ink); color: var(--ink); align-self: flex-start; }
+.wrule.bad { background: var(--red); color: var(--white); } .wrule.good { background: var(--green); }
+.modal-body .call-row { display: flex; flex-direction: row; gap: 6px; justify-content: center; }
+.call-card { width: 140px; min-height: 0; } .call-card .scard-desc { min-height: 36px; }
+
+.row.between { justify-content: space-between; align-items: center; gap: 4px; } .row.between .wrule { align-self: center; max-width: 96px; overflow: hidden; white-space: nowrap; }
+.modal.xwide { width: 600px; } .sk .btn { min-width: 46px; justify-content: center; } .sk .btn.off { font: 9px/10px G9; }
+.skills .boki-say { font: 11px/13px G11; padding: 3px 8px; } .fishbig { padding: 4px 10px; }
+
+/* ── 번화가 · 슬롯머신 · 블랙잭 · 스포츠 토토 ── */
+.street-col { flex: 1; min-width: 0; gap: 3px; } .street-tabs { margin: 0; height: 18px; } .street-tabs .tab { height: 18px; position: relative; display: inline-flex; align-items: center; gap: 4px; }
+.street-tabs .tab.locked { background: var(--steel); color: var(--mist); cursor: default; } .street-tabs .tab s { color: var(--white); margin: 0; }
+.street-tabs .nbadge { position: static; }
+.vcard.lot { background: repeating-linear-gradient(45deg, var(--slate) 0 6px, var(--steel) 6px 12px); cursor: default; } .vcard.lot:hover { transform: none; box-shadow: 0 3px 0 var(--ink); }
+.lot-sign { font: bold 11px/16px G11; background: var(--paper); border: 2px solid var(--ink); padding: 0 6px; transform: rotate(-4deg); } .vcard.lot .vc-sub { color: var(--mist); }
+.mini-slot { width: 56px; height: 40px; background: var(--red); border: 2px solid var(--ink); color: var(--yellow); font: bold 11px/36px G11; text-align: center; box-shadow: inset 0 -6px 0 var(--red-dk); }
+.machine.slotm { display: flex; flex-direction: column; align-items: center; gap: 4px; background: var(--red-dk); box-shadow: inset 0 0 0 2px var(--red); padding: 6px; }
+.reels { display: flex; gap: 4px; } .reel { width: 68px; height: 68px; background: var(--white); border: 2px solid var(--ink); display: flex; align-items: center; justify-content: center; box-shadow: inset 0 6px 0 var(--mist), inset 0 -6px 0 var(--mist); }
+.reel.spin .ico { filter: blur(.6px); transform: translateY(2px); } .reel.hit { background: var(--yellow); animation: hi .4s steps(2) 3; } .reel.miss { background: var(--mist); }
+.sl-lamps { display: flex; gap: 6px; } .sl-lamps i { width: 10px; height: 10px; background: var(--slate); border: 2px solid var(--ink); } .sl-lamps i.win { background: var(--yellow); } .sl-lamps i.lose { background: var(--ink); }
+.sl-table { display: flex; flex-direction: column; gap: 2px; } .sl-row { display: grid; grid-template-columns: 60px 1fr 44px 56px; align-items: center; background: var(--white); border: 2px solid var(--tan); padding: 1px 6px; height: 24px; }
+.sl-syms { display: flex; } .sl-row b { font: bold 11px/14px G11; } .sl-m { font: 14px/14px G14; text-align: right; } .sl-row .p { font: 9px/10px G9; color: var(--blue-dk); text-align: right; }
+.bj-table { width: 300px; background: var(--green-dk); border: 2px solid var(--ink); padding: 6px 8px; gap: 4px; box-shadow: inset 0 0 0 2px var(--green-md); }
+.bj-side { display: flex; justify-content: space-between; align-items: center; } .bj-side .lbl { color: var(--mist); } .bj-sum { font: 14px/16px G14; color: var(--white); }
+.hand { display: flex; gap: 4px; min-height: 66px; flex-wrap: wrap; }
+.card { width: 44px; height: 62px; background: var(--white); border: 2px solid var(--ink); box-shadow: 0 2px 0 var(--ink); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; }
+.card b { font: 14px/16px G14; } .card i { font: normal 14px/14px G14, sans-serif; } .card.red { color: var(--red); }
+.card.back { background: repeating-linear-gradient(45deg, var(--blue-dk) 0 4px, var(--blue) 4px 8px); }
+.toto-list { gap: 4px; } .toto-game { background: var(--white); border: 2px solid var(--tan); padding: 3px 5px; display: flex; flex-direction: column; gap: 3px; }
+.toto-teams { display: grid; grid-template-columns: 1fr 20px 1fr; align-items: center; } .toto-teams > span { display: flex; flex-direction: column; } .toto-teams > span:last-child { align-items: flex-end; } .toto-teams > i { font: normal 9px/10px G9; color: var(--steel); text-align: center; }
+.toto-teams b { font: bold 11px/13px G11; } .tform { display: flex; gap: 1px; } .tf { font: normal 9px/10px G9; width: 9px; text-align: center; color: var(--steel); } .tf.W { color: var(--green-md); } .tf.L { color: var(--red); }
+.toto-odds { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; } .toto-odds .bet { height: 20px; }
+.toto-mine { gap: 2px; min-height: 60px; } .toto-slip { display: flex; justify-content: space-between; gap: 6px; background: var(--white); border: 1px solid var(--ink); padding: 1px 5px; font: 9px/12px G9; } .toto-slip b { font: bold 9px/12px G9; }
+
+.nbadge.inl { position: static; display: inline-block; margin-left: 4px; }
+.reel { width: 54px; height: 54px; } .machine.slotm { padding: 4px 6px; }
+.machine.slotm { flex: none; flex-direction: row; justify-content: center; gap: 8px; } .machine.slotm .sl-lamps { flex-direction: column; justify-content: center; }
+.reel { width: 52px; height: 52px; flex: none; } .pb-right .machine.slotm ~ .pb-out { min-height: 36px; display: flex; flex-direction: column; gap: 2px; align-items: stretch; }
+.pb-out .note.plus { background: var(--green-dk); color: var(--white); align-self: center; }
+.reel { width: 68px; height: 68px; } .machine.slotm { padding: 3px 6px; } .reel .ico, .sl-syms .ico { image-rendering: pixelated; }
+
+/* 부동산 · 몰아 긁기 */
+.est-left { width: 250px; gap: 8px; } .est-left .boki-say { flex: 1; }
+.modal-body .batch-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 3px; }
+.batch-t { height: 26px; background: var(--mist); border: 2px solid var(--ink); font: 9px/22px G9; text-align: center; color: var(--slate); }
+.batch-t.win { background: var(--yellow); color: var(--ink); font-weight: bold; } .batch-t.jack { background: var(--red); color: var(--white); } .batch-t.gold { box-shadow: inset 0 0 0 2px var(--amber); }
+
+/* 동네 사람들 */
+.qp { font: normal 9px/10px G9; margin-left: 4px; color: var(--blue-dk); } .hearts { color: var(--red); letter-spacing: 1px; } .town { gap: 5px; }
+
+/* 저주 유물 */
+.rar-b-x { border-color: var(--ink); background: var(--plum); } .rar-x { background: var(--plum); color: var(--white); } .scard.rar-b-x { background: #e2cfe6; }

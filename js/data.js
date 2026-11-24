@@ -1,21 +1,32 @@
 // 럭키 위크 — 데이터 표(숫자 · 이름 · 설명). 규칙 코드는 core.js.
+// 주차 개방 · 목표 · 판 크기처럼 흐름을 정하는 숫자는 js/flow.js(FLOW)에 있고 편집기(tools/flow)가 고친다.
 'use strict';
 
 const DAYS = ['월', '화', '수', '목', '금', '토', '일'];
-const K_TABLE = [1, 2, 3, 5, 10];             // 주차별 판 크기(목표 · 한도 · 가격이 이 배수를 따른다)
-const FINAL_WEEK = 5;                          // 5주를 넘기면 완납(승리). 그 뒤는 무한 모드
-const TARGETS = [25000, 50000, 130000, 350000, 1500000];   // 주차별 목표(6주부터는 2배씩)
+const K_TABLE = FLOW.kTable;        // 처음 몇 주의 판 크기(목표 · 한도 · 가격이 이 배수를 따른다). 그 뒤는 주마다 FLOW.kGrow배
+const FINAL_WEEK = FLOW.finalWeek;            // 1년(52주)을 넘기면 끝. 그 뒤는 무한 모드
+// 장 결산 — 이 주를 넘기면 한 장이 끝난다(멸치 덤, 끝낼지 이어 갈지 고른다). who = 그 장에서 일요일마다 돈을 받아 가는 사람
+const CHAPTERS = [
+  { name: '사채 완납', who: '사채업자', text: '사채업자의 장부에서 이름이 지워졌다.', next: '이제 고시원을 벗어날 차례다. 집주인이 보증금을 부른다.', fish: 5 },
+  { name: '봄 결산', who: '집주인', text: '석 달을 버텼다. 통장에 처음으로 목돈이 찍혔다.', next: '복권방 주인이 가게를 내놓는다고 한다. 권리금이 만만치 않다.', fish: 10 },
+  { name: '여름 결산', who: '복권방 주인', text: '반년. 이제 동네에서 모르는 사람이 없다.', next: '건물주가 건물을 통째로 팔겠다고 한다.', fish: 20 },
+  { name: '가을 결산', who: '건물주', text: '아홉 달. 계약서에 도장을 찍었다.', next: '남은 건 잔금이다. 겨울이 온다.', fish: 30 },
+  { name: '1년 결산', who: '은행', text: '1년. 만 원으로 시작해 건물주가 됐다.', next: '', fish: 50 },
+].map((c, i) => Object.assign(c, { w: FLOW.chapters[i] })).filter((c) => c.w);
+const SEASONS = ['봄', '여름', '가을', '겨울'];
+const TARGETS = FLOW.targets;   // 처음 몇 주의 목표. 그 뒤는 판 크기 × FLOW.tRate, 대목 주 FLOW.bossMult배 · 장 결산 주 FLOW.chapMult배
 const BASE_LIMIT = 2000;                       // 1회 구매 한도
-const START_MONEY = 10000;
-const INTRO_WIN = 20000;                       // 도입부의 첫 복권 당첨금(건너뛰어도 받는다)
+const START_MONEY = FLOW.startMoney;
+const INTRO_WIN = FLOW.introWin;                      // 도입부의 첫 복권 당첨금(건너뛰어도 받는다)
 const BASE_STAMINA = 5;
 const RELIC_SLOTS = 6;                         // 내 방 가구로 8칸까지
 const CHEAT_SLOTS = 3;                         // 내 방 가구로 4칸까지
 
 const RARITY = {
-  c: { ko: '일반', w: 60, price: 4000 },
-  r: { ko: '희귀', w: 32, price: 8000 },
-  l: { ko: '전설', w: 8, price: 16000 },
+  c: { ko: '일반', w: 60, price: FLOW.relicPrice.c },
+  r: { ko: '희귀', w: 32, price: FLOW.relicPrice.r },
+  l: { ko: '전설', w: 8, price: FLOW.relicPrice.l },
+  x: { ko: '저주', w: 9, price: FLOW.relicPrice.r },   // 저주 유물: 세지만 대가가 있다. 암시장에만 나온다(3주차부터)
 };
 
 // tag: g 공통 · s 긁는 복권 · l 로또 · p 파워볼 · h 경마 · n 연금복권
@@ -104,7 +115,16 @@ const RELICS = [
   { id: 'samegame', b: 'relic-f', name: '한 우물', rar: 'c', tag: 'g', desc: '직전과 <b>같은 종류</b>를 하면 당첨 확률 +12%.' },
   { id: 'variety', b: 'relic-f', name: '팔방미인', rar: 'c', tag: 'g', desc: '직전과 <b>다른 종류</b>를 하면 당첨금 +15%.' },
   { id: 'addict', b: 'relic-f', name: '복권 중독', rar: 'c', tag: 'g', desc: '하루 <b>4번째 판</b>부터 당첨 확률 +20%.' },
+  // 저주 유물(rar x)
+  { id: 'bloodpact', b: 'relic-curse', name: '피의 계약서', rar: 'x', tag: 'g', desc: '모든 당첨금 <b>+60%</b>.<br>대가: 하루 체력 <b>−1</b>.' },
+  { id: 'devildice', b: 'relic-curse', name: '악마의 주사위', rar: 'x', tag: 'g', desc: '모든 당첨 확률 <b>+25%</b>.<br>대가: 꽝이 날 때마다 1회 한도의 <b>5%</b>를 더 잃는다.' },
+  { id: 'greedpot', b: 'relic-curse', name: '탐욕의 항아리', rar: 'x', tag: 'g', desc: '월요일마다 그 주 목표의 <b>15%</b>를 받는다.<br>대가: 주간 목표 <b>+25%</b>.' },
+  { id: 'glasswallet', b: 'relic-curse', name: '유리 지갑', rar: 'x', tag: 'g', desc: '1회 한도 <b>2배</b>.<br>대가: 세금 <b>2배</b>.' },
 ];
+// 세트 — 같은 갈래(긁는 복권 · 로또 · 파워볼 · 경마 · 연금복권) 유물을 모으면 그 가게에서 덤이 붙는다. 공통 · 거래소 유물은 세트가 없다
+const SETS = { tags: ['s', 'l', 'p', 'h', 'n'], luckAt: 3, luck: 0.1, payAt: 5, pay: 0.25 };
+// 빚 등급(다회차) — 사채 완납을 해낼 때마다 한 단계씩 열린다. 등급마다 목표가 무거워지고 멸치를 더 받는다
+const HEAT = { max: 5, target: 0.15, fish: 0.25 };
 
 // use: now = 누르면 바로, arm = 대기했다가 조건이 되면 쓰임
 const CHEATS = [
@@ -144,8 +164,9 @@ const TICKET_SLOTS = [
   { price: 5, need: 14, book: { n: 60, prizes: [[25, 1], [5, 2], [2, 4], [1, 9]] } },
   { price: 10, need: 24, book: { n: 60, prizes: [[30, 1], [5, 1], [2, 4], [1, 8]] } },
 ];
+TICKET_SLOTS.forEach((sl, i) => { if (FLOW.ticketNeed[i] != null) sl.need = FLOW.ticketNeed[i]; });
 // 판 — BOARD_SPAN주마다 복권방이 통째로 바뀐다(판갈이: 1 · 3 · 5주차 …). b = 그림 묶음, tickets = [이름, 그림, 색]
-const BOARD_SPAN = 2;
+const BOARD_SPAN = FLOW.boardSpan, BOARD_EARLY = 2, BOARD_SPAN_LATE = FLOW.boardSpanLate;   // 처음 두 판은 BOARD_SPAN주씩, 그 뒤는 BOARD_SPAN_LATE주씩
 const BOARDS = [
   { name: '동네 복권방', b: 'play', tickets: [['동전 한 닢', 't_coin', 'copper'], ['세잎클로버', 't_clover', 'green'], ['황금 돼지', 't_pig', 'amber'], ['왕관', 't_crown', 'plum'], ['블랙 다이아', 't_black', 'ink']] },
   { name: '시장통 복권방', b: 'tickets-a', tickets: [['은화 두 닢', 'b2_0', 'ink'], ['네잎클로버', 'b2_1', 'green'], ['복돼지 잔치', 'b2_2', 'copper'], ['임금님 왕관', 'b2_3', 'amber'], ['검은 진주', 'b2_4', 'plum']] },
@@ -227,8 +248,13 @@ const ASSETS = [
 ];
 
 // 단계 개방 — 주차가 오르면 열리는 곳. 거래소는 주차가 아니라 「중고 컴퓨터」를 사면 열린다(가구의 opens)
-const UNLOCK_WEEK = { scratch: 1, lotto: 1, job: 1, shop: 1, room: 1, omikuji: 1, pb: 2, pension: 2, loan: 2, punch: 2, double: 2, race: 3, yabawi: 3, bingo: 3 };
+const UNLOCK_WEEK = FLOW.unlock;
 const VENUES = {
+  estate: { name: '부동산', new: '가게와 건물을 사 두면 매일 아침 돈이 들어온다. 값도 임대료도 주차를 따라 오른다.', tip: ['여기서 산 것은 <b>판이 끝날 때까지</b> 간다. 값은 지금 주차의 판 크기를 따르니, <b>일찍 살수록 싸다</b>.', '임대료는 <b>매일 아침</b> 들어오고 주차가 오르면 같이 오른다. 일요일 목표에 보태 쓴다.'] },
+  downtown: { name: '번화가', new: '사채를 다 갚으면 갈 수 있는 둘째 거리. 판이 큰 가게들이 달마다 문을 연다.' },
+  slot: { name: '슬롯머신', new: '체력 1에 세 번 돌린다. 같은 무늬 셋이면 배당, 7이 셋이면 100배.', tip: ['건 돈을 <b>셋으로 나눠 세 번</b> 돌린다. 같은 무늬 <b>셋</b>이 서면 그 무늬의 배당을 받는다.', '무늬마다 <b>지금 확률</b>이 오른쪽에 보인다. 체리가 가장 잘 나오고 7이 가장 크다.'] },
+  toto: { name: '스포츠 토토', new: '이번 주 세 경기의 승 · 무 · 패를 찍는다. 금요일 밤에 결과가 난다.', tip: ['경기마다 <b>승 · 무 · 패</b> 가운데 하나를 찍는다. 한 경기만 찍어도 되고, 여러 경기를 묶으면 <b>배당이 곱해진다</b>(다 맞아야 받는다).', '팀 이름 옆 <b>최근 다섯 경기</b>(승 ○ · 무 △ · 패 ×)가 실력의 단서다. <b>금요일 밤</b>에 결과가 난다.'] },
+  bj: { name: '블랙잭', new: '딜러보다 21에 가까우면 1.9배. 처음 두 장이 21이면 2.2배.', tip: ['카드 합이 <b>21</b>에 가까운 쪽이 이긴다. 21을 넘으면 진다. 그림 카드는 10, A는 1이나 11.', '<b>히트</b>는 한 장 더, <b>스탠드</b>는 멈춤, <b>더블</b>은 판돈을 두 배로 걸고 딱 한 장만 받는다. 딜러는 17이 될 때까지 받는다.', '<b>행운</b>이 높으면 21을 넘길 카드를 한 번 다시 뽑아 준다.'] },
   punch: { name: '문방구 뽑기판', new: '50칸 종이판. 남은 상품이 다 보인다. 하루 3칸, 체력 안 듦.', tip: ['칸 하나를 뜯으면 그 자리에서 상품이 나온다. <b>남은 상품</b>이 오른쪽에 다 보인다.', '밤마다 동네 애들이 몇 칸씩 뜯어 간다. 칸이 줄었는데 1등이 남았으면 노릴 때다.', '하루에 <b>3칸</b>까지. 체력은 들지 않는다. 월요일에 새 판이 걸린다.'] },
   double: { name: '따블 승부', new: '당첨 직후 반반에 두 배를 건다. 3번까지 이어 갈 수 있다.' },
   yabawi: { name: '야바위 아저씨', new: '가끔 거리에 나온다. 컵 셋 중 하나. 매력이 높으면 힌트를 흘린다.' },
@@ -237,7 +263,7 @@ const VENUES = {
   lotto: { name: '로또', tip: ['번호 <b>6개</b>를 골라 한 줄을 산다. <b>토요일 밤</b>에 추첨한다.', '3개부터 당첨이다. 한 주에 살 수 있는 줄 수가 정해져 있다.'] },
   job: { name: '편의점 알바', tip: [] },
   omikuji: { name: '운세 뽑기', tip: [] },
-  shop: { name: '암시장', tip: ['<b>유물</b>은 사 두면 계속 효과가 간다. <b>치트</b>는 한 번 쓰면 사라진다.', '물건은 매일 바뀐다. 가진 유물은 아랫줄에서 눌러 보고 팔 수 있다.'] },
+  shop: { name: '암시장', new: '유물과 치트를 파는 곳. 확률을 내 쪽으로 기울인다.', tip: ['<b>유물</b>은 사 두면 계속 효과가 간다. <b>치트</b>는 한 번 쓰면 사라진다.', '물건은 매일 바뀐다. 가진 유물은 아랫줄에서 눌러 보고 팔 수 있다.'] },
   pb: { name: '파워볼', new: '빨간 공 숫자를 맞히는 즉석 추첨. 홀짝은 절반 확률에 1.95배.', tip: ['<b>홀/짝</b>, <b>언더/오버</b>, <b>숫자 하나</b> 중에 걸고 바로 추첨한다.', '단추마다 배당과 <b>지금 확률</b>이 보인다. 거는 돈은 1회 한도까지.'] },
   pension: { name: '연금복권', new: '목요일 밤 추첨. 끝 세 자리를 맞히면 매일 돈이 들어온다.', tip: ['번호 <b>네 자리</b>를 정해 산다. <b>목요일 밤</b>에 추첨한다.', '<b>끝자리부터</b> 이어서 맞은 자리 수로 당첨. 세 자리부터는 매일 받는 연금이다.'] },
   room: { name: '내 방', new: '가구를 들이면 행운 · 체력 · 유물 칸이 는다.', tip: ['지금은 고시원 한 칸. 가구마다 <b>능력치</b>가 붙고 이번 판이 끝날 때까지 간다.', '<b>이사</b>를 가면 방이 넓어지고 더 좋은 가구가 열린다. 반지하부터는 <b>컴퓨터를 고칠</b> 수 있고, 고치면 거래소가 열린다.'] },
@@ -245,20 +271,189 @@ const VENUES = {
   race: { name: '경마장', new: '금 · 토 · 일에 연다. 1착 말을 맞히면 배당만큼 받는다.', tip: ['말 하나를 골라 <b>1착</b>에 건다. 배당이 높을수록 이길 가능성은 낮다.', '배당에는 말의 <b>오늘 컨디션</b>이 들어 있지 않다. 그걸 아는 유물이 있다.'] },
   market: { name: '거래소', new: '선물 · FX · 코인. 포지션을 잡으면 밤마다 값이 움직인다.', tip: ['종목을 골라 <b>롱</b>(오르면 번다)이나 <b>숏</b>(내리면 번다)을 잡는다.', '값은 <b>밤마다</b> 움직인다. 정리는 언제든 공짜, 일요일 밤에는 자동으로 정리된다.'] },
 };
-// 길잡이(첫 판 첫 주) — target은 거리 카드 id
+// 길잡이(첫 판 첫 주) — target은 거리 카드 id. 도우미 고양이 복이가 하는 말이다
 const TUT_STEPS = [
-  { target: 'scratch', text: '먼저 <b>긁는 복권</b>을 한 장 사서 긁어 보자.' },
-  { target: 'shop', text: '<b>암시장</b>에 들러 보자. 유물이 확률을 내 쪽으로 기울인다.' },
-  { target: 'job', text: '<b>편의점 알바</b>는 잃을 일이 없는 돈이다. 첫 주는 알바만 꾸준히 해도 넘긴다.' },
-  { target: 'lotto', text: '<b>로또</b>는 토요일 밤에 추첨한다. 한 줄 사 두자.' },
-  { target: 'end', text: '체력을 다 쓰면 <b>하루 마치기</b>. 일요일 밤에 목표 금액을 낸다.' },
+  { target: 'scratch', text: '먼저 <b>긁는 복권</b>부터다냥. 한 장 사서 긁어 봐.' },
+  { target: 'job', text: '<b>편의점 알바</b>는 잃을 일이 없는 돈이야. 첫 주는 알바만 꾸준히 해도 넘긴다냥.' },
+  { target: 'lotto', text: '<b>로또</b>는 토요일 밤에 추첨해. 한 줄 사 둬라냥.' },
+  { target: 'end', text: '체력을 다 쓰면 <b>하루 마치기</b>. 일요일 밤에 목표 금액을 낸다냥.' },
 ];
-// 도입부 — 한 장씩 넘긴다. art = [묶음, 아이콘]
-const INTRO = [
-  { art: ['room', 'monitors'], broken: true, text: '고시원 한 칸. 백수 3년 차.<br>컴퓨터가 켜지지 않는다.' },
-  { art: ['ui', 'debt'], text: '수리비 3만 원. 통장에는 만 원.<br>이번 주 일요일까지 갚을 돈은 2만 5천 원.' },
-  { art: ['venue', 'scratch'], text: '전봇대에 붙은 전단지가 눈에 들어온다.<br><b>「즉석복권 — 긁으면 바로!」</b>' },
-  { art: ['play', 't_coin'], text: '속는 셈 치고, 천 원짜리 한 장.' },
+// 컷신 — 한 컷씩, 글은 한 줄씩 넘긴다. art = assets/cut/<art>/<art>.png(없으면 ico 아이콘으로 대신), fx = 컷이 뜰 때 연출(flicker · shake · flash)
+// lines: 글자열이면 해설, { who: 'boki' | 'me', pose, t }면 대사(boki = 도우미 고양이 복이, pose = assets/mascot/boki/<pose>.png)
+const CUTS = {
+  // 첫 복권을 사기 전
+  intro: [
+    { art: 'room', ico: ['room', 'monitors'], fx: 'flicker', lines: ['고시원 한 칸. 백수 3년 차.', '…컴퓨터가 켜지지 않는다.'] },
+    { art: 'bill', ico: ['ui', 'debt'], fx: 'shake', lines: ['수리비 3만 원. 통장에는 만 원.', '거기다 일요일까지 갚을 돈이 <b>2만 5천 원</b>.'] },
+    { art: 'flyer', ico: ['venue', 'scratch'], lines: ['라면이라도 사러 나온 길, 전봇대의 전단지가 눈에 들어온다.', '<b>「즉석복권 — 긁으면 바로!」</b>', '속는 셈 치고, 천 원짜리 한 장.'] },
+  ],
+  // 첫 복권이 당첨된 뒤 — 고양이를 만나고 방으로 돌아간다
+  after: [
+    { art: 'win', ico: ['play', 't_coin'], fx: 'flash', lines: ['<b>2만 원!</b>', '…이거다. 이걸로 빚도 갚고, 컴퓨터도 고친다.'] },
+    { art: 'cat', ico: ['venue', 'scratch'], lines: [
+      { who: 'boki', pose: 'idle', t: '방금 그거, 네 운인 줄 알지?' },
+      { who: 'me', t: '(고양이가… 말을 한다.)' },
+      { who: 'boki', pose: 'happy', t: '난 <b>복이</b>. 이 복권방 앞에서 사는 고양이다냥.' },
+      { who: 'boki', pose: 'point', t: '운은 기다리는 게 아니야. <b>만드는 거</b>지. 방법은 내가 알려 줄게.' },
+    ] },
+    { art: 'home', ico: ['room', 'monitors'], lines: [
+      { who: 'boki', pose: 'shock', t: '여기가 네 방? …좁다냥.' },
+      { who: 'boki', pose: 'idle', t: '뭐, 시작은 다 이래. 첫 주는 <b>복권이랑 알바</b>로 버텨 봐.' },
+      { who: 'boki', pose: 'point', t: '한 주를 넘기면 <b>암시장</b>을 알려 줄게. 진짜는 거기서부터다냥.' },
+      '일요일 밤까지 2만 5천 원. 이상한 고양이와 일주일이 시작됐다.',
+    ] },
+  ],
+};
+// 도우미 고양이 복이 — 방에서 누르면 지금 상황에 맞는 한마디(screens.js bokiLine이 고른다). 여기는 할 말이 없을 때 돌려 쓰는 줄
+const BOKI = {
+  name: '복이',
+  idle: [
+    '꽝이 쌓이면 <b>누적 잭팟</b>도 쌓인다냥. 남 좋은 일만은 아니야.',
+    '도장을 모으면 비싼 복권이 열려. 비싼 건 <b>남은 당첨</b>이 보인다냥.',
+    '<b>편의점 알바</b>는 잃을 일이 없는 돈이야. 급할 땐 그게 제일이다냥.',
+    '연달아 당첨되면 <b>피버</b>가 온다냥. 그때 몰아서 긁어.',
+    '가구는 사 두면 판이 끝날 때까지 간다냥. 방부터 챙겨.',
+    '하루 체력은 내일로 안 넘어가. 남기지 말고 쓰고 자라냥.',
+  ],
+};
+// ── 번화가의 가게들 ──
+// 슬롯머신: 한 판 = spins번. table = [배당, 한 번 돌릴 때 확률] (sym과 같은 차례). near = 꽝일 때 둘만 맞는 그림이 나올 가능성
+const SLOT = { spins: 3, table: [[2, 0.16], [5, 0.045], [10, 0.014], [25, 0.004], [100, 0.0007]], sym: ['cherry', 'lemon', 'bell', 'star', 'seven'], names: ['체리', '레몬', '종', '별', '7'], near: 0.3 };
+// 스포츠 토토: 주마다 games경기, day요일 밤에 결과. margin = 배당에서 떼는 몫(배당 = margin ÷ 진짜 확률)
+const TOTO = { games: 3, day: 4, margin: 0.88, maxSlips: 2, teams: ['한강 드래곤즈', '부산 갈매기', '대구 사자단', '인천 고래', '광주 호랑이', '수원 까치', '대전 불새', '울산 범고래', '제주 해녀단', '강릉 커피즈', '춘천 닭갈비즈', '전주 비빔밥스'] };
+// 블랙잭: pay = 처음 두 장 21의 배당. luck = 터질 카드를 다시 뽑을 확률 = (행운 배수 − 1) × luck (max까지)
+const BJ = { win: 1.9, pay: 2.2, luck: 2, max: 0.4 };   // win = 이겼을 때 배당(가게 몫 5%)
+
+// 부동산 · 사업(번화가) — 한번 사면 판이 끝날 때까지 간다. price · income = 그 주 판 크기 기준 1회 한도(BASE_LIMIT × 판 크기)의 몇 배
+// income은 매일 아침 들어오고 주차가 오르면 같이 오른다. wage = 알바 일당만큼 더, batch = 긁는 복권 몰아 긁기가 열린다
+const ESTATE = [
+  { id: 'machine', name: '자동 긁기 기계', price: 8, batch: true, desc: '긁는 복권을 <b>남은 체력만큼 한꺼번에</b> 사서 긁는다', ico: ['ui', 'gear'] },
+  { id: 'store', name: '편의점 인수', price: 5, wage: true, desc: '알바생이 대신 선다. 매일 아침 <b>알바 일당</b>만큼 들어온다', spr: ['venue', 'job'] },
+  { id: 'shopfront', name: '상가 한 칸', price: 120, income: 2, desc: '매일 아침 임대료 <b>1회 한도 × 2</b>', spr: ['stalls', 'boutique'] },
+  { id: 'building', name: '꼬마 빌딩', price: 400, income: 7, desc: '매일 아침 임대료 <b>1회 한도 × 7</b>', spr: ['stalls', 'realtor'] },
+];
+const BATCH_MAX = 10;   // 몰아 긁기 한 번에 긁는 장수의 끝
+
+// 주간 의뢰 — 월요일마다 동네 사람 하나가 부탁을 한다. 일요일 밤 전에 해내면 사례(그 주 목표 × QUEST.reward)와 그 사람의 호감 ♥. 호감이 giftEvery번 찰 때마다 선물(치트 하나)
+const QUESTS = [
+  { id: 'q_scr', who: '복권방 주인', text: '긁는 복권 12장 긁기', on: 'scratch', need: 12 },
+  { id: 'q_win', who: '복이', text: '당첨 10번', on: 'win', need: 10 },
+  { id: 'q_work', who: '편의점 점장', text: '알바 4번 서기', on: 'work', need: 4 },
+  { id: 'q_lotto', who: '로또방 할머니', text: '로또 2줄 사기', on: 'lotto', need: 2 },
+  { id: 'q_lose', who: '야바위 아저씨', text: '꽝 12번 보기', on: 'lose', need: 12 },
+  { id: 'q_omi', who: '운세 가게 무녀', text: '운세 4번 뽑기', on: 'omikuji', need: 4 },
+  { id: 'q_max', who: '사채업자', text: '가게 한도를 꽉 채워 3번 걸기', on: 'maxbet', need: 3, week: 2 },
+  { id: 'q_kinds', who: '동네 반장', text: '하루에 가게 3곳 돌기를 2번', on: 'kinds3', need: 2, week: 2 },
+];
+const QUEST = { reward: 0.08, giftEvery: 3 };   // 사례 = 그 주 목표의 8%
+// 라이벌 — 주마다 「그 주에 딴 돈」을 겨룬다(계절마다 상대가 바뀐다). 일요일 밤에 이기면 상금(그 주 목표 × prize)과 멸치
+// 상대가 한 주에 따는 돈 = 그 주 목표 × lo~hi
+const RIVALS = ['동네 당첨왕 박 씨', '경마장 황 사장', '카지노 미스 최', '코인 왕 김 대리'];
+const RIVAL = { from: 2, lo: 1.2, hi: 3.6, prize: 0.1, fish: 1 };   // 상금 = 그 주 목표의 10%
+
+// 대목 주(달의 마지막 주)에 붙는 그 주만의 규칙. good = 호재. 다음 대목의 규칙은 미리 보인다
+const BOSS_RULES = [
+  { id: 'audit', name: '세무조사', desc: '이번 주 세금이 <b>2배</b>다.' },
+  { id: 'crack', name: '집중 단속', desc: '이번 주는 <b>치트를 쓸 수 없다</b>.' },
+  { id: 'slump', name: '불경기', desc: '모든 당첨금 <b>−20%</b>.' },
+  { id: 'flu', name: '독감 유행', desc: '하루 체력 <b>−1</b>.' },
+  { id: 'pricey', name: '물가 폭등', desc: '암시장 값 <b>+50%</b>.' },
+  { id: 'jinx', name: '삼재', desc: '모든 당첨 확률 <b>−10%</b>.' },
+  { id: 'feast', name: '명절 특수', good: true, desc: '누적 잭팟 확률 <b>2배</b>, 황금 복권이 <b>3배</b> 자주 나온다.' },
+  { id: 'bonus', name: '상여금 주간', good: true, desc: '알바 일당 <b>2배</b>.' },
+];
+const BOSS_GOOD = 0.2;   // 대목 주가 호재일 가능성
+// 달력 행사 — w = 1년 중 몇째 주(대목 주는 피한다). 그 주 내내 효과가 간다. gift = 월요일 아침에 받는 돈(1회 한도의 몇 배)
+const CALENDAR = [
+  { w: 7, id: 'blossom', name: '벚꽃 야시장', desc: '야바위 아저씨가 <b>매일</b> 나온다.' },
+  { w: 11, id: 'family', name: '가정의 달', desc: '집에서 용돈이 왔다.', gift: 3 },
+  { w: 16, id: 'rainy', name: '장마 떨이', desc: '이번 주 암시장 <b>20% 할인</b>.' },
+  { w: 20, id: 'vacation', name: '여름 휴가', desc: '이번 주 하루 체력 <b>+1</b>.' },
+  { w: 24, id: 'summer', name: '여름 특판 복권', desc: '황금 복권이 <b>3배</b> 자주 나온다.' },
+  { w: 29, id: 'chuseok', name: '추석', desc: '떡값이 나왔다. 이번 주 알바 일당 <b>2배</b>.', gift: 4 },
+  { w: 33, id: 'derby', name: '가을 대상 경주', desc: '이번 주는 경마장이 <b>매일</b> 연다.' },
+  { w: 37, id: 'blackfri', name: '블랙프라이데이', desc: '이번 주 암시장 <b>40% 할인</b>.' },
+  { w: 42, id: 'xmas', name: '크리스마스 한정 복권', desc: '긁는 복권 당첨금 <b>+25%</b>.' },
+  { w: 43, id: 'rollover', name: '연말 이월 로또', desc: '이번 주 로또 당첨금 <b>3배</b>.' },
+  { w: 46, id: 'taxback', name: '연말정산', desc: '올해 낸 세금의 <b>30%</b>를 돌려받는다.' },
+  { w: 50, id: 'seollal', name: '설날', desc: '세뱃돈을 받았다. 이번 주 로또 당첨금 <b>2배</b>.', gift: 5 },
+];
+// 전화 — 토요일 아침, 그 장의 빚쟁이가 제안 셋을 내민다. 하나를 받거나 끊는다(core.js callTake)
+const CALL = { chance: 0.6, from: 2 };   // 걸려 올 가능성 / 몇 주차부터
+const CALL_OFFERS = [
+  { id: 'advance', name: '선이자', desc: (L) => `지금 <b>${wonS(L * 5)}원</b>을 받는다. 다음 주 목표 <b>+${wonS(L * 7)}원</b>.` },
+  { id: 'defer', name: '미루기', desc: () => '이번 주 목표 <b>−15%</b>. 깎은 돈의 <b>1.6배</b>가 다음 주 목표에 얹힌다.' },
+  { id: 'pawn', name: '담보', desc: () => '유물 하나를 맡긴다(무작위로 사라진다). 이번 주 목표 <b>−30%</b>.', need: () => G.relics.length > 0 },
+  { id: 'coin', name: '동전 던지기', desc: () => '앞면이면 이번 주 목표 <b>−25%</b>, 뒷면이면 <b>+25%</b>.' },
+  { id: 'overtime', name: '잔업', desc: () => '오늘 체력 <b>+3</b>. 내일은 체력 <b>−2</b>.' },
+  { id: 'tipoff', name: '귀띔', desc: (L) => `로또 당첨 번호 <b>2개</b>를 알려 준다. 수수료 <b>${wonS(L * 2)}원</b>.`, need: () => G.money >= baseLimit() * 2 },
+];
+// ── 영구 성장 ── 판이 끝나도 남는다(META). 멸치 = 주를 넘길 때 · 업적을 딸 때 받는 재화
+const FISH = { week: (w) => 2 + Math.floor(w / 4), over: 1, x10: 2, x30: 5, x100: 10 };   // 넘긴 주마다 / 파산 위로 / 그 판 최고 배수 덤
+// 고양이 스킬 — branch: tail 꼬리(밑천) · paw 발바닥(운) · whisker 수염(눈치). cost[단계] = 멸치
+const SKILL_BRANCH = { tail: ['꼬리', '밑천'], paw: ['발바닥', '운'], whisker: ['수염', '눈치'] };
+const SKILLS = [
+  { id: 'purse', branch: 'tail', name: '쌈짓돈', cost: [3, 5, 8, 12, 18], desc: '시작 돈 <b>+3천 원</b>(단계마다)' },
+  { id: 'found', branch: 'tail', name: '주워 온 물건', cost: [10, 25], desc: '일반 유물 <b>하나</b>를 들고 시작. 2단계는 <b>셋 중 고르기</b>' },
+  { id: 'backdoor', branch: 'tail', name: '암시장 뒷문', cost: [20], desc: '암시장이 <b>1주차부터</b> 열린다' },
+  { id: 'knead', branch: 'paw', name: '꾹꾹이', cost: [4, 6, 9, 13, 18], desc: '행운 <b>+1%</b>(단계마다)' },
+  { id: 'groom', branch: 'paw', name: '그루밍', cost: [20], desc: '하루 체력 <b>+1</b>' },
+  { id: 'beckon', branch: 'paw', name: '복 부르는 손', cost: [15], desc: '매주 <b>첫 꽝</b>은 판돈을 돌려받는다' },
+  { id: 'nine', branch: 'paw', name: '아홉 목숨', cost: [25, 50], desc: '목표를 못 채워도 <b>한 주 유예</b>(판마다 1번, 2단계 2번). 모자란 돈은 다음 주에 얹힌다' },
+  { id: 'regular', branch: 'whisker', name: '단골 얼굴', cost: [8, 16], desc: '도장 <b>3개</b>(단계마다)를 찍고 시작' },
+  { id: 'radar', branch: 'whisker', name: '수염 레이더', cost: [12], desc: '매주 로또 당첨 번호 <b>1개</b>를 미리 안다' },
+  { id: 'shortcut', branch: 'whisker', name: '지름길', cost: [30], desc: '<b>세 번 넘겨 본</b> 주차부터 시작할 수 있다(밑천 · 유물은 그 주에 맞춰)' },
+];
+const SHORTCUT = { need: 3, money: 0.6, max: 12 };   // 그 주를 넘긴 횟수 / 시작 돈 = 직전 주 목표 × money / 건너뛸 수 있는 가장 먼 주
+// 업적 — kind: c 누적 · r 한 판 · h 숨김(따기 전에는 ???). fish = 멸치. ok()는 저장할 때마다 본다(tally = 누적 집계 META.cnt)
+const tally = (k) => (META.cnt && META.cnt[k]) || 0;
+const ACH = [
+  { id: 'scratch1', kind: 'c', name: '첫 은박', desc: '긁는 복권을 한 장 긁는다', fish: 1, ok: () => tally('scratch') >= 1 },
+  { id: 'scratch100', kind: 'c', name: '긁기 중독', desc: '긁는 복권 100장', fish: 3, ok: () => tally('scratch') >= 100 },
+  { id: 'scratch1000', kind: 'c', name: '은박 가루 수집가', desc: '긁는 복권 1,000장', fish: 10, ok: () => tally('scratch') >= 1000 },
+  { id: 'wins50', kind: 'c', name: '당첨 체질', desc: '당첨 50번', fish: 3, ok: () => tally('wins') >= 50 },
+  { id: 'wins500', kind: 'c', name: '걸어 다니는 명당', desc: '당첨 500번', fish: 10, ok: () => tally('wins') >= 500 },
+  { id: 'works30', kind: 'c', name: '성실한 알바생', desc: '편의점 알바 30번', fish: 3, ok: () => tally('works') >= 30 },
+  { id: 'weeks10', kind: 'c', name: '열 주를 버텼다', desc: '넘긴 주 합계 10주', fish: 3, ok: () => tally('weeks') >= 10 },
+  { id: 'weeks50', kind: 'c', name: '빚쟁이 단골', desc: '넘긴 주 합계 50주', fish: 8, ok: () => tally('weeks') >= 50 },
+  { id: 'weeks200', kind: 'c', name: '상환의 달인', desc: '넘긴 주 합계 200주', fish: 15, ok: () => tally('weeks') >= 200 },
+  { id: 'runs5', kind: 'c', name: '다시 한 판', desc: '판을 5번 시작한다', fish: 2, ok: () => META.runs >= 5 },
+  { id: 'runs20', kind: 'c', name: '못 끊는 사람', desc: '판을 20번 시작한다', fish: 6, ok: () => META.runs >= 20 },
+  { id: 'relics30', kind: 'c', name: '수집벽', desc: '유물을 30번 손에 넣는다', fish: 4, ok: () => tally('relics') >= 30 },
+  { id: 'seen36', kind: 'c', name: '도감 절반', desc: '유물 36종을 본다', fish: 5, ok: () => Object.keys(META.seenRelics).length >= 36 },
+  { id: 'seenall', kind: 'c', name: '유물 박사', desc: '유물을 전부 본다', fish: 15, ok: () => Object.keys(META.seenRelics).length >= RELICS.length },
+  { id: 'cheats20', kind: 'c', name: '반칙왕', desc: '치트를 20번 쓴다', fish: 4, ok: () => tally('cheats') >= 20 },
+  { id: 'jackpot1', kind: 'c', name: '통째로', desc: '누적 잭팟을 터뜨린다', fish: 5, ok: () => tally('jackpot') >= 1 },
+  { id: 'jackpot5', kind: 'c', name: '잭팟 사냥꾼', desc: '누적 잭팟 5번', fish: 12, ok: () => tally('jackpot') >= 5 },
+  { id: 'gold10', kind: 'c', name: '금테 두른 날', desc: '황금 복권으로 10번 당첨', fish: 5, ok: () => tally('gold') >= 10 },
+  { id: 'lotto1', kind: 'c', name: '여섯 개의 숫자', desc: '로또에 당첨된다', fish: 2, ok: () => tally('lottoWin') >= 1 },
+  { id: 'race20', kind: 'c', name: '경마장 단골', desc: '경마 1착 적중 20번', fish: 4, ok: () => tally('win_h') >= 20 },
+  { id: 'bingo10', kind: 'c', name: '빙고!', desc: '빙고 줄 10개', fish: 3, ok: () => tally('bingoLines') >= 10 },
+  { id: 'bingofull', kind: 'c', name: '스물다섯 칸', desc: '빙고판을 다 채운다', fish: 8, ok: () => tally('bingoFull') >= 1 },
+  { id: 'yabawi10', kind: 'c', name: '눈이 손보다 빠르다', desc: '야바위를 10번 맞힌다', fish: 4, ok: () => tally('win_y') >= 10 },
+  { id: 'big10', kind: 'c', name: '한 방', desc: '한 번에 10만 원 이상 당첨', fish: 3, ok: () => META.biggestWin >= 1e5 },
+  { id: 'big100', kind: 'c', name: '큰 거 한 장', desc: '한 번에 100만 원 이상 당첨', fish: 6, ok: () => META.biggestWin >= 1e6 },
+  { id: 'big1eok', kind: 'c', name: '억 소리', desc: '한 번에 1억 원 이상 당첨', fish: 12, ok: () => META.biggestWin >= 1e8 },
+  { id: 'clear5', kind: 'r', name: '사채 완납', desc: '5주를 넘긴다', fish: 10, ok: () => META.bestWeek >= 5 },
+  { id: 'clear13', kind: 'r', name: '봄을 넘겼다', desc: '13주를 넘긴다', fish: 15, ok: () => META.bestWeek >= 13 },
+  { id: 'clear26', kind: 'r', name: '반년', desc: '26주를 넘긴다', fish: 20, ok: () => META.bestWeek >= 26 },
+  { id: 'clear39', kind: 'r', name: '가을걷이', desc: '39주를 넘긴다', fish: 30, ok: () => META.bestWeek >= 39 },
+  { id: 'clear52', kind: 'r', name: '1년 결산', desc: '52주를 넘긴다', fish: 50, ok: () => META.bestWeek >= 52 },
+  { id: 'norelic3', kind: 'r', name: '맨손', desc: '유물을 하나도 얻지 않고 3주차에 들어선다', fish: 8, ok: () => G.week >= 3 && !G.stats.relics && !G.skip },
+  { id: 'noloan5', kind: 'r', name: '무차입 경영', desc: '사채를 한 번도 쓰지 않고 5주를 넘긴다', fish: 6, ok: () => G.week > 5 && !G.stats.loans && !G.skip },
+  { id: 'house4', kind: 'r', name: '펜트하우스 입주', desc: '펜트하우스로 이사한다', fish: 8, ok: () => G.house >= HOUSES.length - 1 },
+  { id: 'quests10', kind: 'c', name: '동네 해결사', desc: '주간 의뢰 10번', fish: 4, ok: () => tally('quests') >= 10 },
+  { id: 'rival5', kind: 'c', name: '당첨왕', desc: '라이벌을 5번 이긴다', fish: 5, ok: () => tally('rivalWins') >= 5 },
+  { id: 'landlord', kind: 'r', name: '조물주 위 건물주', desc: '꼬마 빌딩을 산다', fish: 8, ok: () => (G.estate || []).includes('building') },
+  { id: 'topcar', kind: 'r', name: '회장님 차', desc: '가장 비싼 차를 산다', fish: 6, ok: () => !!G.car && CARS.findIndex((c) => c.id === G.car) === CARS.length - 1 },
+  { id: 'fever5', kind: 'r', name: '불타는 손', desc: '한 판에 피버 타임 5번', fish: 4, ok: () => (G.stats.fevers || 0) >= 5 },
+  { id: 'x100', kind: 'r', name: '초대박', desc: '건 돈의 100배를 한 번에 받는다', fish: 8, ok: () => (G.stats.bestX || 0) >= 100 },
+  { id: 'dbl3', kind: 'r', name: '따블 따블 따블', desc: '따블 승부를 세 번 연달아 이긴다', fish: 6, ok: () => tally('dbl3') >= 1 },
+  { id: 'lose10', kind: 'h', name: '꽝꽝꽝', desc: '10번 연달아 꽝', fish: 3, ok: () => G.pity >= 10 },
+  { id: 'broke', kind: 'h', name: '빈털터리', desc: '100원도 없이 하루를 마친다', fish: 2, ok: () => tally('brokeNight') >= 1 },
+  { id: 'over1', kind: 'h', name: '첫 파산', desc: '목표를 못 채워 판이 끝난다', fish: 1, ok: () => tally('overs') >= 1 },
+  { id: 'nine', kind: 'h', name: '아홉 중 하나', desc: '아홉 목숨으로 한 주를 버틴다', fish: 3, ok: () => tally('nine') >= 1 },
+  { id: 'chatty', kind: 'h', name: '수다쟁이', desc: '복이에게 50번 말을 건다', fish: 2, ok: () => tally('cat') >= 50 },
 ];
 // 집 — 이사를 가면 다음 단계 가구를 들일 수 있다
 const HOUSES = [
@@ -303,7 +498,7 @@ const CARS = [
 ];
 // 단골 등급 — 그 가게에서 논 횟수로 오른다. 등급마다 걸 수 있는 돈이 한도의 25 · 50 · 75 · 100%
 const REG_NEED = [0, 4, 10, 20], REG_FACTOR = [0.25, 0.5, 0.75, 1];
-const REG_NAMES = { p: '파워볼', h: '경마장', l: '로또', n: '연금복권', m: '거래소' };
+const REG_NAMES = { p: '파워볼', h: '경마장', l: '로또', n: '연금복권', m: '거래소', z: '슬롯머신', t: '스포츠 토토', b: '블랙잭' };
 const LOTTO_LINES_BY_LV = [2, 3, 4, 5];
 const ASSET_LV = { a_index: 1, a_gold: 1, a_fx: 2, a_oil: 3, a_coin: 4 };
 // 세금 — 지난번 낸 뒤로 도박 · 거래소에서 번 순이익에 매긴다. 2주차부터 수요일 밤, 4주차부터는 토요일 밤에도

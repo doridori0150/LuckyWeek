@@ -2,14 +2,14 @@
 // 럭키 위크 — 승률 측정(규칙만 돌리는 자동 플레이). 사용: node tools/sim.js [판수=2000]
 // 봇: 기대값이 가장 높은 복권에 건다. 기대값이 음수면 목표를 못 채울 때만 건다. 유물은 돈의 절반 이하면 산다.
 const fs = require('fs'), path = require('path'), vm = require('vm');
-const src = ['data.js', 'core.js'].map((f) => fs.readFileSync(path.join(__dirname, '..', 'js', f), 'utf8')).join('\n') + '\n;globalThis.__api = { newRun, endDay, takeReward, get G() { return G; }, has, target, limit, baseLimit, scratchTiers, scratchOdds, scratchEV, scratchBuy, introSkip, setHero, vLimit, pbBetLock, assetLock, pensionMax, buyFashion, buyCar, FASHION, CARS, carIndex, omikujiDraw, omikujiCost, relicSlots, cheatSlots, canWork, venueLock, buyHouse, HOUSES, borrow, loanLeft, buyRoom, ROOM, weekTarget, marketOpen, marketHints, marketCap, ASSETS, stuck, pbInfo, pbPlay, raceOpen, raceWinP, racePlay, lottoOpen, lottoBuy, lottoMaxLines, pensionOpen, pensionBuy, pensionMatchP, work, workCost, workWage, relicPrice, cheatPrice, buyRelic, buyCheat, useCheat, cheatBlock, relicDef, PB_SIDE: ["odd","even","under","over"], FINAL_WEEK, HORSE_TAKEOUT, LOTTO_PRIZE, lottoBaseOdds, PENSION_TICKETS };';
+const src = ['flow.js', 'data.js', 'core.js'].map((f) => fs.readFileSync(path.join(__dirname, '..', 'js', f), 'utf8')).join('\n') + '\n;globalThis.__api = { newRun, endDay, takeReward, get G() { return G; }, has, target, limit, baseLimit, scratchTiers, scratchOdds, scratchEV, scratchBuy, introSkip, setHero, vLimit, pbBetLock, assetLock, pensionMax, buyFashion, buyCar, FASHION, CARS, carIndex, omikujiDraw, omikujiCost, relicSlots, cheatSlots, canWork, venueLock, buyHouse, HOUSES, borrow, loanLeft, buyRoom, ROOM, weekTarget, marketOpen, marketHints, marketCap, ASSETS, stuck, pbInfo, pbPlay, raceOpen, raceWinP, racePlay, lottoOpen, lottoBuy, lottoMaxLines, pensionOpen, pensionBuy, pensionMatchP, work, workCost, workWage, relicPrice, cheatPrice, buyRelic, buyCheat, useCheat, cheatBlock, relicDef, PB_SIDE: ["odd","even","under","over"], FINAL_WEEK, CHAPTERS, ESTATE, buyEstate, estatePrice, estateOwn, baseTarget, weekK, isBoss, HORSE_TAKEOUT, LOTTO_PRIZE, lottoBaseOdds, PENSION_TICKETS };';
 vm.runInThisContext(src);
 const A = globalThis.__api;
 const N = Number(process.argv.find((a, i) => i >= 2 && /^\d+$/.test(a)) || 2000);
 // --ledger: 주차별로 어디서 돈이 들어오고 나갔는지(그 주에 살아 있던 판의 평균)
 const LEDGER = process.argv.includes('--ledger'), led = {}, ledN = {};
 // --why: 1주차에 떨어진 판 몇 개의 하루하루를 찍는다
-const ratio = {};   // 결산 때 가진 돈 ÷ 목표(주차별)
+const ratio = {}, income = {}, rv = { n: 0, win: 0 }, qs = { n: 0, done: 0 };   // income = 그 주에 번 돈 ÷ 판 크기(주차별)   // 결산 때 가진 돈 ÷ 목표(주차별)
 const WHY = process.argv.includes('--why'); let trail = [], whyLeft = 6;
 const book = (k, v) => { if (!LEDGER || !v) return; const w = A.G.week; (led[w] = led[w] || {})[k] = (led[w][k] || 0) + v; };
 // 한 동작의 돈 변화를 갈래별로 적는다(도전 · 빙고 상금은 따로)
@@ -49,6 +49,8 @@ function day() {
   G.shop.relics.forEach((id, i) => { if (id && G.relics.length < A.relicSlots() && A.relicPrice(id) <= G.money * 0.5 && G.money - A.relicPrice(id) + (6 - G.day) * A.workWage() * 0.6 >= A.target() * (G.week > 1 ? 0.5 : 1)) A.buyRelic(i); });
   G.shop.cheats.forEach((id, i) => { if (id && G.cheats.length < A.cheatSlots() && A.cheatPrice(id) <= G.money * 0.12) A.buyCheat(i); });
   for (let i = G.cheats.length - 1; i >= 0; i--) if (!A.cheatBlock(G.cheats[i])) A.useCheat(i);
+  // 부동산: 사고도 이번 주 목표의 1.5배가 남으면 산다(--noestate로 끌 수 있다)
+  if (!process.argv.includes('--noestate') && !A.venueLock('estate')) for (const e of A.ESTATE) if (!e.batch && !A.estateOwn(e.id) && G.money - A.estatePrice(e.id) >= A.target() * 1.5) A.buyEstate(e.id);
   // 알바: 일당이 한도 대비 쓸 만할 때
   const safe = (price) => G.money - price + (6 - G.day) * A.workWage() >= A.target();
   if (A.HOUSES[G.house + 1] && A.HOUSES[G.house + 1].price <= G.money * 0.15 && safe(A.HOUSES[G.house + 1].price)) A.buyHouse();
@@ -72,29 +74,35 @@ function day() {
     if (!track({ s: '긁는 복권', p: '파워볼', h: '경마', l: '로또(산 값)', n: '연금(산 값)' }[o.g], () => o.play(amt))) break;
   }
 }
-const reached = Array(12).fill(0), relicWins = {}, relicRuns = {}; let wins = 0;
+const reached = Array(A.FINAL_WEEK + 2).fill(0), relicWins = {}, relicRuns = {}; let wins = 0;
 for (let n = 0; n < N; n++) {
-  A.newRun(); A.setHero('m'); A.introSkip(); A.takeReward(0);
-  let alive = true, guard = 0;
-  while (alive && guard++ < 200) {
+  A.newRun(); A.setHero('m'); A.introSkip();
+  let alive = true, guard = 0, mStart = A.G.money;
+  while (alive && guard++ < A.FINAL_WEEK * 7 + 20) {
     const G = A.G, wk = G.week, m0 = G.money; day(); const spentDay = G.money; if (LEDGER && G.day === 0) ledN[wk] = (ledN[wk] || 0) + 1;
     if (WHY) trail.push(`| ${wk}주 ${G.day}일 끝 ${G.money} 유물[${G.relics}] 방[${G.room}] 옷[${G.fashion}] |`);
     const rp = A.endDay();
     if (WHY && A.G.phase === 'over' && wk === 1 && whyLeft-- > 0) console.log(trail.join(' '));
     if (WHY && (A.G.phase !== 'hub' && A.G.phase !== 'morning')) trail = [];
-    for (const st of rp.steps) if (st.kind === 'settle') (ratio[wk] = ratio[wk] || []).push(st.money / st.target);
+    for (const st of rp.steps) if (st.kind === 'rival') { rv.n++; if (st.win) rv.win++; (rv.r = rv.r || []).push(st.me / A.baseTarget(wk)); }
+    for (const st of rp.steps) if (st.kind === 'settle') { (ratio[wk] = ratio[wk] || []).push(st.money / st.target); (income[wk] = income[wk] || []).push((st.money - mStart) / A.weekK(wk)); mStart = A.G.money; }
     if (LEDGER) { const w2 = A.G.week; A.G.week = wk; let known = 0; for (const st of rp.steps) { if (st.kind === 'second') { book('패자부활', st.total); known += st.total; } if (st.kind === 'tax') { book('세금', -st.paid); known -= st.paid; } if (st.kind === 'settle' && st.ok) known -= st.target; } book('밤(추첨 · 이자 · 아침 수입)', A.G.money - spentDay - known); A.G.week = w2; }
     if (A.G.phase === 'over') { alive = false; break; }
-    if (A.G.phase === 'won') { wins++; reached[A.FINAL_WEEK]++; break; }
+    if (A.G.phase === 'won') { if (A.G.week - 1 >= A.FINAL_WEEK) { reached[A.FINAL_WEEK]++; wins++; break; } A.G.phase = 'reward'; }   // 장 결산은 이어 간다
     if (A.G.phase === 'reward') { reached[A.G.week - 1]++; A.takeReward(A.G.relics.length < A.relicSlots() ? 0 : -1); }
     A.G.phase = 'hub';
   }
   for (const id of A.G.relics) { relicRuns[id] = (relicRuns[id] || 0) + 1; if (A.G.phase === 'won') relicWins[id] = (relicWins[id] || 0) + 1; }
 }
 console.log(`판수 ${N}`);
-for (let w = 1; w <= A.FINAL_WEEK; w++) console.log(`${w}주 통과 ${(reached[w] / N * 100).toFixed(1)}%`);
-console.log(`완납 ${(wins / N * 100).toFixed(1)}%`);
+const SHOW = (w) => w <= 6 || A.isBoss(w) || A.CHAPTERS.some((c) => c.w === w);
+for (let w = 1; w <= A.FINAL_WEEK; w++) if (SHOW(w)) console.log(`${w}주 통과 ${(reached[w] / N * 100).toFixed(1)}%${w > 1 && reached[w - 1] ? ` (그 주만 ${(reached[w] / reached[w - 1] * 100).toFixed(0)}%)` : ''} · 목표 ${A.baseTarget(w).toLocaleString()} · 판 크기 ${A.weekK(w)}${A.CHAPTERS.some((c) => c.w === w) ? ' ← ' + A.CHAPTERS.find((c) => c.w === w).name : ''}`);
+console.log(`1년 결산 ${(wins / N * 100).toFixed(1)}%`);
 const rows = Object.keys(relicRuns).map((id) => [id, relicRuns[id], (relicWins[id] || 0) / relicRuns[id]]).filter((r) => r[1] >= N * 0.02).sort((a, b) => b[2] - a[2]);
 console.log('유물별 완납률(들고 끝난 판 기준): ' + rows.slice(0, 8).map((r) => `${r[0]} ${(r[2] * 100).toFixed(0)}%`).join(', ') + ' … ' + rows.slice(-5).map((r) => `${r[0]} ${(r[2] * 100).toFixed(0)}%`).join(', '));
-if (LEDGER) for (const w of Object.keys(led)) { if (w > A.FINAL_WEEK) continue; const n = ledN[w] || 1; console.log(`── ${w}주차(판 ${n}) 평균: ` + Object.entries(led[w]).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${Math.round(v / n).toLocaleString()}`).join(' · ')); }
-console.log('결산 때 가진 돈 ÷ 목표(10% · 25% · 중간 · 75% · 90%): ' + Object.keys(ratio).filter((w) => w <= A.FINAL_WEEK).map((w) => { const a = ratio[w].sort((x, y) => x - y), q = (p) => a[Math.floor((a.length - 1) * p)].toFixed(2); return `${w}주 ${q(0.1)} · ${q(0.25)} · ${q(0.5)} · ${q(0.75)} · ${q(0.9)}`; }).join(' | '));
+if (LEDGER) for (const w of Object.keys(led)) { if (w > 8) continue; const n = ledN[w] || 1; console.log(`── ${w}주차(판 ${n}) 평균: ` + Object.entries(led[w]).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${Math.round(v / n).toLocaleString()}`).join(' · ')); }
+console.log('결산 때 가진 돈 ÷ 목표(10% · 25% · 중간 · 75% · 90%): ' + Object.keys(ratio).filter((w) => w <= 6 || A.isBoss(+w)).map((w) => { const a = ratio[w].sort((x, y) => x - y), q = (p) => a[Math.floor((a.length - 1) * p)].toFixed(2); return `${w}주 ${q(0.1)} · ${q(0.25)} · ${q(0.5)} · ${q(0.75)} · ${q(0.9)}`; }).join(' | '));
+
+if (process.argv.includes('--income')) console.log('한 주에 번 돈 ÷ 판 크기(25% · 중간 · 75%): ' + Object.keys(income).filter((w) => w <= 6 || w % 4 === 0).map((w) => { const a = income[w].sort((x, y) => x - y), q = (p) => Math.round(a[Math.floor((a.length - 1) * p)] / 1000); return `${w}주 ${q(0.25)}천 · ${q(0.5)}천 · ${q(0.75)}천`; }).join(' | '));
+
+if (rv.n) { const a = rv.r.sort((x, y) => x - y), q = (p) => a[Math.floor((a.length - 1) * p)].toFixed(2); console.log(`라이벌을 이긴 주 ${(rv.win / rv.n * 100).toFixed(0)}% (${rv.n}주) · 한 주에 딴 돈 ÷ 목표(10 · 25 · 50 · 75 · 90%): ${q(0.1)} · ${q(0.25)} · ${q(0.5)} · ${q(0.75)} · ${q(0.9)}`); }

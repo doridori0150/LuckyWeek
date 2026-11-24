@@ -7,7 +7,7 @@ SCREENS.title = (root) => {
   const menu = h('div', { class: 'tmenu' },
     cont ? btn('이어서 한다', 'main big', () => { if (loadRun()) resume(); }) : null,
     btn('새로 시작한다', cont ? 'big' : 'main big', () => { const start = () => { shownMoney = null; newRun(); ST.week = 0; go('pick'); }; cont ? confirmBox('새로 시작', '하던 판이 지워진다.', '새로 시작한다', start) : start(); }),
-    h('div', { class: 'row center' }, btn('도감 · 기록', '', collection), btn('게임 방법', '', howto), btn('설정', '', settings)));
+    h('div', { class: 'row center' }, btn(['복이의 스킬 ', fishTag(META.fish)], '', () => skillBox(() => go('title'))), btn('도감 · 업적', '', () => collection()), btn('게임 방법', '', howto), btn('설정', '', settings)));
   const deco = [['venue', 'scratch', 52, 60, 0], ['venue', 'horse', 30, 150, .5], ['play', 't_clover', 84, 236, 1], ['venue', 'lotto', 524, 56, .7], ['venue', 'powerball', 548, 148, .2], ['venue', 'pension', 500, 240, 1.2]];
   const art = h('img', { class: 'tart', src: 'assets/art/title/title.png', width: 640, height: 360, draggable: 'false', alt: '' });
   art.onerror = () => art.remove(); art.onload = () => { if (art.parentNode) { art.parentNode.classList.add('art'); root.classList.add('has-art'); } };
@@ -17,7 +17,7 @@ SCREENS.title = (root) => {
 function resume() {
   shownMoney = null; ST.week = 0; HOLD = 0; BUSY = false;
   if (G.phase === 'pick') go('pick');
-  else if (G.phase === 'intro') go('intro');
+  else if (G.phase === 'intro' || G.phase === 'intro2') go('intro');
   else if (G.phase === 'start' || G.phase === 'reward') go('reward');
   else if (G.phase === 'won') go('won');
   else if (G.phase === 'over') go('over');
@@ -26,23 +26,78 @@ function resume() {
 
 // ───────── 주인공 고르기 ─────────
 SCREENS.pick = (root) => {
-  const card = (g, name, line) => { const c = h('button', { class: 'pickcard' }, spr('avatar', 'hero-' + g, 'jersey', 128, 128, () => h('span', { class: 'hero-ph' }, name)), h('div', { class: 'vc-name' }, name), h('div', { class: 'vc-sub' }, line)); c.onclick = () => { SFX.buy(); setHero(g); go('intro'); }; return c; };
+  const sw = shortcutWeeks(); let startW = 1; const hm = Math.min(META.heatMax || 0, HEAT.max);
+  const card = (g, name, line) => { const c = h('button', { class: 'pickcard' }, spr('avatar', 'hero-' + g, 'jersey', 128, 128, () => h('span', { class: 'hero-ph' }, name)), h('div', { class: 'vc-name' }, name), h('div', { class: 'vc-sub' }, line)); c.onclick = () => { SFX.buy(); setHero(g); G.phase = 'intro'; if (startW > 1 && useShortcut(startW)) { shownMoney = null; go('hub'); } else go('intro'); }; return c; };
+  // 지름길(고양이 스킬): 세 번 넘겨 본 주차부터 시작할 수 있다
+  const sc = sw.length ? h('div', { class: 'row center sc-pick' }, h('span', null, '지름길'), [1, ...sw].map((w) => { const b = h('button', { class: 'tab' + (w === 1 ? ' on' : '') }, w === 1 ? '처음부터' : `${w}주차부터`); b.onclick = () => { startW = w; SFX.click(); sc.querySelectorAll('.tab').forEach((x) => x.classList.toggle('on', x === b)); }; return b; })) : null;
   root.append(h('div', { class: 'intro-scr' }, h('div', { class: 'rw-title' }, '누구로 시작할까'), h('div', { class: 'rw-sub' }, '능력은 같다. 모습만 다르다.'),
-    h('div', { class: 'row center', style: { gap: '16px' } }, card('m', '백수 남자', '28세 · 츄리닝 3년 차'), card('f', '백수 여자', '27세 · 수면바지 3년 차'))));
+    h('div', { class: 'row center', style: { gap: '16px' } }, card('m', '백수 남자', '28세 · 츄리닝 3년 차'), card('f', '백수 여자', '27세 · 수면바지 3년 차')), sc,
+    // 빚 등급(다회차): 사채 완납을 해낼 때마다 한 단계씩 열린다
+    hm ? (() => { const row = h('div', { class: 'row center sc-pick' }, h('span', { tip: `<div class="tt-name">빚 등급</div><div class="tt-desc">등급마다 목표 <b>+${Math.round(HEAT.target * 100)}%</b>, 멸치 <b>+${Math.round(HEAT.fish * 100)}%</b>.<br>지금 등급에서 사채를 완납하면 다음 등급이 열린다.</div>` }, '빚 등급'), Array.from({ length: hm + 1 }, (_, n) => { const b = h('button', { class: 'tab' + (n === (G.heat || 0) ? ' on' : '') }, n ? `${n}등급` : '보통'); b.onclick = () => { setHeat(n); SFX.click(); row.querySelectorAll('.tab').forEach((x) => x.classList.toggle('on', x === b)); }; return b; })); return row; })() : null));
 };
 
-// ───────── 도입부 ─────────
-SCREENS.intro = (root) => {
-  let i = 0;
-  const box = h('div', { class: 'intro-scr' }); root.append(box);
-  const done = () => { shownMoney = null; go('reward'); };
-  function draw() {
-    box.innerHTML = '';
-    const p = INTRO[i], last = i === INTRO.length - 1;
-    box.append(h('div', { class: 'intro-art' + (p.broken ? ' broken' : '') }, ico(p.art[0], p.art[1], 3)), h('div', { class: 'intro-text', html: p.text }),
-      h('div', { class: 'row center' }, btn('건너뛴다', '', () => { introSkip(); done(); }), last ? btn('한 장 산다 · 1,000원', 'main', ticket) : btn('다음', 'main', () => { i++; SFX.reveal(); draw(); })),
-      h('div', { class: 'intro-dots' }, INTRO.map((_, k) => h('i', { class: k === i ? 'on' : '' }))));
+// ───────── 컷신 ─────────
+// 도우미 고양이 그림(assets/mascot/boki/<pose>.png, 1배 64)
+function mascot(pose, size) { return spr('mascot', 'boki', pose || 'idle', size || 128, size || 128, () => h('span', { class: 'hero-ph' }, BOKI.name)); }
+// root에 컷신을 깐다. cuts = CUTS의 한 묶음. 화면을 누르면 글이 한 줄씩 넘어가고, 다 넘기면 onEnd().
+// opt.last = [단추 글, 함수] — 마지막 줄에서는 누르기 대신 이 단추. opt.onSkip = 「건너뛴다」를 눌렀을 때(없으면 onEnd)
+function cutscene(root, cuts, onEnd, opt) {
+  opt = opt || {};
+  let ci = 0, li = 0, timer = 0, finish = null;
+  const art = h('div', { class: 'cut-art' }), face = h('div', { class: 'cut-face' }), who = h('div', { class: 'cut-who' }), text = h('div', { class: 'cut-text' }), next = h('div', { class: 'cut-next' });
+  const box = h('div', { class: 'cut-box' }, who, text, next), dots = h('div', { class: 'cut-dots' });
+  const stop = () => { clearInterval(timer); timer = 0; finish = null; };
+  const wrap = h('div', { class: 'cut' }, art, h('div', { class: 'cut-frame' }), face, box, dots, btn('건너뛴다', 'cut-skip', () => { stop(); (opt.onSkip || onEnd)(); }));
+  const isLast = () => ci === cuts.length - 1 && li === cuts[ci].lines.length - 1;
+  function ready() {
+    next.innerHTML = '';
+    if (isLast() && opt.last) next.append(btn(opt.last[0], 'main', () => { stop(); opt.last[1](); }));
+    else next.append(h('i', { class: 'cut-more' }, '▼'));
   }
+  // 글자를 하나씩 찍는다(굵은 글씨 같은 태그는 그대로 두고 글자만)
+  function type(html) {
+    stop(); text.innerHTML = html; next.innerHTML = '';
+    const nodes = [], walk = document.createTreeWalker(text, NodeFilter.SHOW_TEXT); while (walk.nextNode()) nodes.push([walk.currentNode, walk.currentNode.nodeValue]);
+    nodes.forEach(([n]) => { n.nodeValue = ''; });
+    let k = 0, p = 0;
+    finish = () => { stop(); nodes.forEach(([n, v]) => { n.nodeValue = v; }); ready(); };
+    timer = setInterval(() => { if (k >= nodes.length) { finish(); return; } const [n, v] = nodes[k]; p++; n.nodeValue = v.slice(0, p); if (p >= v.length) { k++; p = 0; } }, META.opt.fast ? 10 : 26);
+  }
+  function line() {
+    const l = cuts[ci].lines[li], say = typeof l === 'object';
+    wrap.className = 'cut ' + (say ? 'say ' + l.who : 'nar');
+    who.textContent = say ? (l.who === 'boki' ? BOKI.name : '나') : '';
+    face.innerHTML = ''; if (say && l.who === 'boki') face.append(mascot(l.pose));
+    type(say ? l.t : l);
+  }
+  function cut() {
+    const c = cuts[ci];
+    const img = h('img', { src: `assets/cut/${c.art}/${c.art}.png`, width: 640, height: 360, draggable: 'false', alt: '' });
+    img.onerror = () => img.replaceWith(h('div', { class: 'cut-ph' }, ico(c.ico[0], c.ico[1], 3)));
+    const a = h('div', { class: 'cut-pic' + (c.fx ? ' fx-' + c.fx : '') }, img);
+    art.innerHTML = ''; art.append(a);
+    dots.innerHTML = ''; dots.append(...cuts.map((_, k) => h('i', { class: k === ci ? 'on' : '' })));
+    line();
+  }
+  function advance() {
+    if (finish) { finish(); return; }
+    if (isLast()) { if (!opt.last) { stop(); onEnd(); } return; }
+    SFX.reveal();
+    if (li < cuts[ci].lines.length - 1) { li++; line(); } else { ci++; li = 0; cut(); }
+  }
+  wrap.addEventListener('click', advance);
+  const key = (e) => { if (!wrap.isConnected) { document.removeEventListener('keydown', key); return; } if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); advance(); } };
+  document.addEventListener('keydown', key);
+  root.append(wrap); cut();
+}
+
+// ───────── 도입부 ─────────
+// 방 → 수리비 → 전단지(컷신) → 첫 복권을 직접 긁는다 → 당첨 → 고양이를 만나 방으로(컷신) → 내 방에서 첫 주 시작
+SCREENS.intro = (root, arg) => {
+  const box = h('div', { class: 'intro-scr' }); root.append(box);
+  const done = () => { shownMoney = null; go(G.phase === 'start' ? 'reward' : 'hub'); };
+  if (arg === 'replay') { cutscene(box, CUTS.intro.concat(CUTS.after), () => go('title')); return; }   // 도감에서 다시 보기
+  const after = () => { box.innerHTML = ''; cutscene(box, CUTS.after, () => { introDone(); done(); }); };
   function ticket() {
     const res = introTicket(); SFX.buy(); HOLD = 0;
     box.innerHTML = '';
@@ -50,11 +105,12 @@ SCREENS.intro = (root) => {
     box.append(h('div', { class: 'intro-text' }, '은박을 긁어 보자. 같은 금액 3개면 당첨이다.'), mount);
     scratchBoard(mount, res.tier, res, (foot) => {
       confetti(60);
-      box.firstChild.innerHTML = '<b>2만 원!</b> … 이거다.<br>이걸로 빚도 갚고, 컴퓨터도 고친다.';
-      foot.append(btn('시작한다', 'main', done));
+      box.firstChild.innerHTML = '<b>당첨!</b> 같은 금액이 3개다.';
+      foot.append(btn('계속', 'main', after));
     });
   }
-  draw();
+  if (G.phase === 'intro2') { after(); return; }
+  cutscene(box, CUTS.intro, null, { last: ['한 장 산다 · 1,000원', ticket], onSkip: () => { introSkip(); done(); } });
 };
 
 // ───────── 거리 ─────────
@@ -67,14 +123,40 @@ function venueCard(o) {
   c.onclick = () => { if (BUSY) return; if (lock) { SFX.deny(); toast(`${o.name}: ${lock}`); return; } if (o.off) { SFX.deny(); return; } SFX.click(); o.go(); };
   return c;
 }
+// 도우미 고양이 복이가 지금 할 말 — [자세, 글]. 급한 일이 있으면 그것부터, 없으면 상황에 맞는 줄과 BOKI.idle을 돌려 가며
+function bokiLine() {
+  const need = target() - G.money, nextW = G.week + 1;
+  if (stuck()) return ['shock', '돈도 체력도 없다냥. 오늘은 그만 자자.'];
+  if (G.day === 6 && need > 0) return ['shock', `오늘 밤이 상환이다냥! <b>${wonS(need)}원</b> 모자라.`];
+  if (G.stamina <= 0) return ['sit', '체력을 다 썼다냥. <b>하루 마치기</b>를 눌러.'];
+  const L = [];
+  if (need <= 0) L.push(['happy', '이번 주 목표는 채웠다냥. 남는 돈은 <b>방</b>에 써 두면 다음 주가 편해.']);
+  else L.push([G.day >= 4 ? 'point' : 'idle', `목표까지 <b>${wonS(need)}원</b> 남았다냥. 일요일 밤까지야.`]);
+  if (venueLock('shop')) L.push(['point', `<b>암시장</b>은 ${UNLOCK_WEEK.shop}주차에 데려가 줄게. 그때까진 맨손이다냥.`]);
+  const soon = Object.keys(UNLOCK_WEEK).filter((id) => UNLOCK_WEEK[id] === nextW).map((id) => VENUES[id].name);
+  if (soon.length) L.push(['idle', `다음 주엔 <b>${soon.join(' · ')}</b> — 새로 열린다냥.`]);
+  if (G.scratch.pot >= JACKPOT.base * 3) L.push(['happy', `누적 잭팟이 <b>${wonS(G.scratch.pot)}원</b>까지 쌓였다냥. 누가 가져갈까?`]);
+  BOKI.idle.forEach((t) => L.push(['idle', t]));
+  const i = (ST.boki || 0) % L.length; ST.boki = i + 1;
+  return L[i];
+}
 // 길잡이: 지금 단계의 조건이 채워졌으면 다음으로 넘긴다
 function tutAdvance() {
   const t = G.tut; if (!t || !t.on) return;
-  const done = [() => G.stats.plays >= 1, () => t.shop, () => G.works > 0 || !canWork(), () => G.lotto.lines.length > 0 || G.stamina < 1 || G.money < 100, () => false];
+  const done = [() => G.stats.plays >= 1, () => G.works > 0 || !canWork(), () => G.lotto.lines.length > 0 || G.stamina < 1 || G.money < 100, () => false];
   while (t.step < done.length - 1 && done[t.step]()) t.step++;
 }
 function tutOff() { if (G && G.tut) G.tut.on = false; META.tutorialDone = true; saveMeta(); save(); coach(null); }
 // 왼쪽 정보 기둥(방 · 거리 공통)
+// 이번 주에 걸린 대목 규칙 · 달력 행사 한 줄(없으면 다음 대목 예고)
+const wonC = (n) => (Math.abs(n) >= 1e7 ? wonS(n) + '원' : won(n));   // 좁은 칸용: 천만 원부터는 줄여 쓴다
+function weekRuleLine() {
+  const boss = bossRule(), cal = calNow(), nb = nextBoss();
+  if (boss) return h('div', { class: 'wrule ' + (boss.good ? 'good' : 'bad'), tip: `<div class="tt-name">대목 주 · ${boss.name}</div><div class="tt-desc">${boss.desc}</div>` }, boss.name);
+  if (cal) return h('div', { class: 'wrule good', tip: `<div class="tt-name">${cal.name}</div><div class="tt-desc">${cal.desc}</div>` }, cal.name);
+  if (nb) { const r = bossRule(nb); return h('div', { class: 'wrule', tip: `<div class="tt-name">${nb}주차 대목 · ${r.name}</div><div class="tt-desc">${r.desc}<br>목표 ${won(baseTarget(nb))}</div>` }, `${nb - G.week}주 뒤 대목`); }
+  return null;
+}
 function infoColumn(withSched) {
   const ev = eventDef(), t = target();
   const tonight = G.day === 3 ? '오늘 밤 연금복권 추첨' : G.day === 5 ? '오늘 밤 로또 추첨' : G.day === 6 ? `오늘 밤 ${wonS(t)}원 상환` : '';
@@ -83,28 +165,29 @@ function infoColumn(withSched) {
   return h('div', { class: 'col hub-left' },
     h('div', { class: 'panel news' + (ev ? (ev.good ? ' good' : ' bad') : '') }, h('div', { class: 'lbl' }, '오늘의 소식'), h('div', { class: 'news-name' }, ev ? ev.name : '조용한 날'), h('div', { class: 'news-desc' }, ev ? ev.desc : '별일 없다.')),
     G.mission ? h('div', { class: 'panel mission' + (G.mission.done ? ' done' : ''), tip: `<div class="tt-name">오늘의 도전</div><div class="tt-desc">하루에 하나. 해내면 <b>${won(G.mission.reward)}</b>을 바로 받는다.</div>` }, withSched ? null : h('div', { class: 'lbl' }, '오늘의 도전 · +' + wonS(G.mission.reward)), h('div', { class: 'kv' }, h('span', null, G.mission.text), h('b', null, G.mission.done ? '달성' : `${G.mission.got}/${G.mission.need}`))) : null,
-    h('div', { class: 'panel' }, h('div', { class: 'lbl' }, `${G.week}주차 · ${DAYS[G.day]}요일`),
-      h('div', { class: 'kv' }, h('span', null, '목표'), h('b', null, won(t))),
-      G.loan.owed ? h('div', { class: 'kv' }, h('span', null, '그중 사채'), h('b', { class: 'minus' }, won(G.loan.owed))) : null,
-      h('div', { class: 'kv' }, h('span', null, G.money >= t ? '남는 돈' : '모자란 돈'), h('b', { class: G.money >= t ? 'plus' : 'minus' }, won(Math.abs(G.money - t)))),
+    h('div', { class: 'panel' }, h('div', { class: 'row between' }, h('div', { class: 'lbl' }, `${G.week}주차 · ${DAYS[G.day]}요일`), weekRuleLine()),
+      h('div', { class: 'kv' }, h('span', null, '목표'), h('b', null, wonC(t))),
+      G.loan.owed ? h('div', { class: 'kv' }, h('span', null, '그중 사채'), h('b', { class: 'minus' }, wonC(G.loan.owed))) : null,
+      h('div', { class: 'kv' }, h('span', null, G.money >= t ? '남는 돈' : '모자란 돈'), h('b', { class: G.money >= t ? 'plus' : 'minus' }, wonC(Math.abs(G.money - t)))),
       h('div', { class: 'kv' }, h('span', null, '상환까지'), h('b', null, G.day === 6 ? '오늘 밤' : (6 - G.day) + '일')),
       tonight || taxNote ? h('div', { class: 'hint hot' }, [tonight, taxNote].filter(Boolean).join(' · ')) : null),
     withSched
       ? h('div', { class: 'panel sched' }, h('div', { class: 'lbl' }, '이번 주 일정'),
-        [[2, '수 밤', taxDays().includes(2) ? `세금 ${Math.round(taxRate() * 100)}%` : null], [3, '목 밤', '연금복권 추첨'], [5, '토 밤', '로또 추첨' + (taxDays().includes(5) ? ' · 세금' : '')], [6, '금 · 토 · 일', '경마장'], [6, '일 밤', G.second ? `패자부활 ${G.second}장` : null], [6, '일 밤', '목표 상환']].filter((x) => x[2] && G.day <= x[0]).map(([d, a, b]) => h('div', { class: 'kv' + (G.day > d ? ' gone' : (a === '금 · 토 · 일' ? G.day >= 4 : G.day === d) ? ' today' : '') }, h('span', null, a), h('b', null, b))))
+        [[2, '수 밤', taxDays().includes(2) ? `세금 ${Math.round(taxRate() * 100)}%` : null], [3, '목 밤', '연금복권 추첨'], [4, '금 밤', G.toto && G.toto.slips.length ? `토토 결과 ${G.toto.slips.length}장` : null], [5, '토 밤', '로또 추첨' + (taxDays().includes(5) ? ' · 세금' : '')], [6, '금 · 토 · 일', '경마장'], [6, '일 밤', G.second ? `패자부활 ${G.second}장` : null], [6, '일 밤', '목표 상환']].filter((x) => x[2] && G.day <= x[0]).map(([d, a, b]) => h('div', { class: 'kv' + (G.day > d ? ' gone' : (a === '금 · 토 · 일' ? G.day >= 4 : G.day === d) ? ' today' : '') }, h('span', null, a), h('b', null, b))))
       : h('div', { class: 'panel statp' }, h('div', { class: 'lbl' }, '내 스탯'), STATS.map(([k, name, desc]) => h('div', { class: 'kv', tip: `<div class="tt-name">${name}</div><div class="tt-desc">${desc}</div>` }, h('span', null, ico('life', k === 'stamina' ? 'bed' : k, 0.5), ' ' + name), h('b', null, stats[k])))));
 }
 function stuckBar() { return stuck() ? h('div', { class: 'hub-alert' }, h('span', null, '돈도 체력도 떨어졌다.'), loanLeft() > 0 ? btn('사채를 쓴다', '', loanBox) : null, G.day < 6 ? btn('주말까지 넘긴다', 'main', () => runNight(true)) : btn('결산하러 간다', 'main', () => runNight())) : null; }
 // 메인 화면 = 내 방
 SCREENS.hub = (root) => {
   syncST();
-  const scene = roomScene((it) => { if (it.opens === 'market' && !BUSY) { SFX.click(); go('market'); } });
+  const scene = roomScene((it) => { if (it.opens === 'market' && !BUSY) { SFX.click(); go('market'); } }, true);
   const hs = HOUSES[G.house], canMarket = !venueLock('market');
   const act = (label, kind, fn, id) => { const b = btn(label, kind + ' wide', fn); if (id) b.dataset.act = id; return b; };
   const right = h('div', { class: 'col hub-right' }, h('div', { class: 'lbl' }, '할 일'),
     act('거리로 나간다', 'main', () => go('street'), 'street'),
     canMarket ? act('컴퓨터 · 거래소', '', () => go('market')) : null,
     !venueLock('bingo') ? act(`빙고판 · ${G.bingo.lines}줄`, '', bingoBox) : null,
+    G.quest ? act(['동네 사람들', G.quest.done ? null : h('i', { class: 'qp' }, `${G.quest.got}/${G.quest.need}`)], '', townBox) : null,
     h('div', { class: 'lbl' }, '살림'),
     act(`가구 ${G.room.length}/${ROOM.length}`, '', () => go('life', 'furn')), act(`옷장 ${G.fashion.length}/${FASHION.length}`, '', () => go('life', 'wear')), act(G.car ? [spr('sprites', 'cars', G.car, 32, 32, () => ico('life', 'carkey', 0.5)), ' ' + CARS[carIndex()].name] : '차 없음', 'withico', () => go('life', 'car')), act(`이사 · ${hs.name}`, '', () => go('life', 'move')));
   root.append(h('div', { class: 'hub home' }, infoColumn(false), h('div', { class: 'col hub-mid' }, scene), right));
@@ -115,8 +198,29 @@ SCREENS.hub = (root) => {
   hubCoach();
 };
 // 거리 = 가게들
-SCREENS.street = (root) => {
+SCREENS.street = (root, page) => {
   syncST();
+  if (page) ST.page = page;
+  if (venueLock('downtown')) ST.page = 'town';
+  // 거리 둘: 동네 거리 · 번화가(사채를 갚은 뒤 열린다)
+  const dl = venueLock('downtown');
+  // 거리를 바꾸는 단추는 아랫줄 오른쪽에(카드 자리를 줄이지 않는다)
+  CTX = () => { const b = ST.page === 'down' ? btn('← 동네 거리로', '', () => go('street', 'town')) : btn(['번화가로 →', !dl && downtownNew() ? h('i', { class: 'nbadge inl' }, 'N') : null], dl ? '' : 'main', () => go('street', 'down'), dl ? `번화가 · ${dl}` : ''); b._tip = `<div class="tt-name">${VENUES.downtown.name}</div><div class="tt-desc">${VENUES.downtown.new}</div>`; return b; };
+  if (ST.page === 'down') {
+    ST.downSeen = G.week;
+    const T = G.toto;
+    const cards = [
+      venueCard({ id: 'slot', spr: 'stalls3', icon: 'slot', draw: () => h('i', { class: 'mini-slot' }, '7 7 7'), name: '슬롯머신', sub: `단골 ${regLevel('z')}등급 · ${wonS(vLimit('z'))}원까지`, cost: '체력 1', go: () => go('slot') }),
+      venueCard({ id: 'toto', spr: 'stalls3', icon: 'toto', draw: () => h('i', { class: 'mini-slot' }, '승무패'), name: '스포츠 토토', sub: `금 밤 결과 · ${T ? T.slips.length : 0}/${totoMax()}장`, cost: '체력 1', off: totoOpen() ? '' : '다음 주에 판다', go: () => go('toto') }),
+      venueCard({ id: 'bj', spr: 'stalls3', icon: 'bj', draw: () => h('i', { class: 'mini-slot' }, 'A ♠'), name: '블랙잭', sub: `단골 ${regLevel('b')}등급 · ${wonS(vLimit('b'))}원까지`, cost: '체력 1', dot: !!G.bj, go: () => go('bj') }),
+    ];
+    cards.push(venueCard({ id: 'estate', spr: 'stalls', icon: 'realtor', icoB: 'life', name: '부동산', sub: estateIncome() ? `아침마다 +${wonS(estateIncome())}원` : '가게 · 건물', cost: '체력 안 듦', go: () => go('estate') }));
+    while (cards.length < 11) cards.push(h('div', { class: 'vcard lot' }, h('i', { class: 'lot-sign' }, '임대'), h('div', { class: 'vc-sub' }, '곧 문을 연다')));
+    cards.push(venueCard({ id: 'home', icoB: 'market', icon: 'room', name: '집으로', sub: G.stamina <= 0 ? '체력을 다 썼다' : `남은 체력 ${G.stamina}`, main: G.stamina <= 0, go: () => go('hub') }));
+    root.append(h('div', { class: 'hub' }, infoColumn(true), h('div', { class: 'vgrid six' }, cards)));
+    const sb2 = stuckBar(); if (sb2) root.append(sb2);
+    return;
+  }
   const tiers = scratchTiers();
   const pl = G.punch ? punchLeft() : { closed: 0, left: {} };
   const grid = h('div', { class: 'vgrid six' },
@@ -136,6 +240,8 @@ SCREENS.street = (root) => {
   const sb = stuckBar(); if (sb) root.append(sb);
   hubCoach();
 };
+// 번화가에 이번 주 새로 연 가게가 있고 아직 안 가 봤다
+const downtownNew = () => ST.downSeen !== G.week && ['downtown', 'slot', 'toto', 'bj', 'estate'].some((id) => UNLOCK_WEEK[id] === G.week);
 function omikuji() {
   const r = omikujiDraw(); if (!r) return;
   SFX.tick(); const great = r.id === 'great', bad = r.id === 'bad' || r.id === 'worst';
@@ -144,14 +250,36 @@ function omikuji() {
   great ? (SFX.bigwin(), confetti(40)) : bad ? SFX.lose() : SFX.win();
   hud();
 }
+// 동네 사람들: 이번 주 의뢰 · 호감 · 라이벌
+function townBox() {
+  const q = G.quest, R = G.rival, hearts = Object.entries(G.hearts || {});
+  const w = modal(h('div', { class: 'town' },
+    h('div', { class: 'panel' + (q.done ? ' news good' : '') }, h('div', { class: 'lbl' }, `이번 주 의뢰 · ${q.who}`), h('div', { class: 'kv' }, h('span', null, q.text), h('b', null, q.done ? '해결' : `${q.got}/${q.need}`)), h('div', { class: 'kv' }, h('span', null, '사례'), h('b', { class: 'plus' }, '+' + won(q.reward))),
+      h('div', { class: 'hint' }, `같은 사람의 의뢰를 ${QUEST.giftEvery}번 들어주면 선물(치트)을 준다. 일요일 밤까지.`)),
+    hearts.length ? h('div', { class: 'panel' }, h('div', { class: 'lbl' }, '호감'), hearts.map(([who, n]) => h('div', { class: 'kv' }, h('span', null, who), h('b', { class: 'hearts' }, '♥'.repeat(Math.min(n, 9)))))) : null,
+    R ? h('div', { class: 'panel' }, h('div', { class: 'lbl' }, `라이벌 · ${R.name}`), h('div', { class: 'kv' }, h('span', null, '이번 주에 내가 딴 돈'), h('b', null, wonC(weekWon()))), h('div', { class: 'kv' }, h('span', null, '상대가 어젯밤까지 딴 돈'), h('b', { class: weekWon() > rivalSoFar() ? 'plus' : 'minus' }, wonC(rivalSoFar()))),
+      h('div', { class: 'hint' }, `일요일 밤에 더 많이 딴 쪽이 이긴다. 이기면 ${won(round100(baseTarget(G.week) * RIVAL.prize))}과 멸치 ${RIVAL.fish}마리.`)) : h('div', { class: 'hint center' }, `라이벌은 ${RIVAL.from}주차부터 나타난다.`),
+    h('div', { class: 'row end' }, btn('닫기', '', () => closeModal(w)))), { title: '동네 사람들' });
+}
+// 토요일 아침의 전화: 제안 셋 중 하나를 받거나 끊는다
+function callBox() {
+  const who = chapterNow().who, L = baseLimit();
+  const done = (r) => { closeModal(w); if (r) { SFX.buy(); const m = modal(h('div', null, h('p', { class: 'p center' }, r.msg), h('div', { class: 'row center' }, btn('알겠다', 'main', () => { closeModal(m); rerender(); }))), { title: '거래 성사', lock: true }); } else rerender(); };
+  const w = modal(h('div', { class: 'call' },
+    h('p', { class: 'p center', html: `「일요일이 코앞이지? 목표는 <b>${won(target())}</b>이야. 제안이 있는데.」` }),
+    h('div', { class: 'call-row' }, G.call.offers.map((id) => { const o = CALL_OFFERS.find((x) => x.id === id); return h('div', { class: 'scard call-card' }, h('div', { class: 'scard-name' }, o.name), h('div', { class: 'scard-desc', html: o.desc(L) }), btn('받는다', 'main', () => done(callTake(id)))); })),
+    h('div', { class: 'row center' }, btn('됐다, 끊는다', '', () => { callSkip(); done(null); }))), { title: `따르릉 — ${who}의 전화`, lock: true, wide: true });
+  SFX.tick();
+}
 function hubCoach() {
+  if (G.tut && G.tut.on && G.week > 1) tutOff();   // 길잡이는 첫 주까지만
   if (!['hub', 'street'].includes(SCREEN) || !G.tut || !G.tut.on || G.phase !== 'hub') { coach(null); return; }
   tutAdvance();
-  const st = TUT_STEPS[G.tut.step], tag = `<i>길잡이 ${G.tut.step + 1}/${TUT_STEPS.length}</i> `;
+  const st = TUT_STEPS[G.tut.step], tag = `<i>${BOKI.name}의 길잡이 ${G.tut.step + 1}/${TUT_STEPS.length}</i> `;
   if (SCREEN === 'hub') {
     if (st.target === 'end') coach($('#ctx .btn'), tag + st.text, tutOff);
-    else coach($('#screen [data-act="street"]'), tag + '여기는 내 방이다. <b>거리로 나가면</b> 복권방과 가게들이 있다.', tutOff);
-  } else if (st.target === 'end') coach($('#screen .vcard[data-venue="home"]'), tag + '<b>집으로</b> 돌아가서 하루를 마치자.', tutOff);
+    else coach($('#screen [data-act="street"]'), tag + '여기가 네 방이다냥. <b>거리로 나가면</b> 복권방과 가게들이 있어.', tutOff);
+  } else if (st.target === 'end') coach($('#screen .vcard[data-venue="home"]'), tag + '<b>집으로</b> 돌아가서 하루를 마치자냥.', tutOff);
   else coach($(`#screen .vcard[data-venue="${st.target}"]`), tag + st.text, tutOff);
 }
 function endDayAsk() {
@@ -161,32 +289,47 @@ function endDayAsk() {
     h('div', { class: 'row end' }, btn('그만둔다', '', () => closeModal(w)), G.day < 6 ? btn('주말까지 넘긴다', '', () => { closeModal(w); runNight(true); }) : null, btn('잔다', 'main', () => { closeModal(w); runNight(); }))), { title: '하루 마치기' });
 }
 function weekIntro() {
-  const opened = G.week > 1 ? Object.keys(UNLOCK_WEEK).filter((id) => UNLOCK_WEEK[id] === G.week) : [];
-  const w = modal(h('div', { class: 'intro' },
+  const opened = G.week > 1 && G.skip !== G.week ? Object.keys(UNLOCK_WEEK).filter((id) => UNLOCK_WEEK[id] === G.week && !(id === 'shop' && skill('backdoor'))) : [];
+  const boss = bossRule(), cal = calNow(), nb = !boss ? nextBoss() : 0, nbr = nb && nb <= G.week + 1 ? bossRule(nb) : null;
+  const news = opened.length || boardNew() || boss || cal || nbr || G.week > 1;
+  const start = () => { G.phase = 'morning'; save(); closeModal(w); morning(); };
+  // 왼쪽: 목표와 내 형편. 새로 열린 곳 · 판갈이가 있으면 오른쪽에 따로 둔다(한 줄로 쌓으면 화면을 넘는다)
+  const left = h('div', { class: 'col wi-main' },
     h('div', { class: 'intro-big' }, won(target())), h('div', { class: 'p center' }, '일요일 밤까지 이 돈을 만들어야 한다.'),
     h('div', { class: 'kv' }, h('span', null, '가진 돈'), h('b', null, won(G.money))),
     h('div', { class: 'kv' }, h('span', null, '1회 구매 한도'), h('b', null, won(limit()))),
     h('div', { class: 'kv' }, h('span', null, '알바 일당'), h('b', null, won(workWage()))),
+    G.week === 1 ? h('div', { class: 'hint center' }, venueLock('shop') ? `이번 주는 긁는 복권 · 로또 · 내 방만 연다. 다른 곳은 주차가 오르면 열린다(암시장은 ${UNLOCK_WEEK.shop}주차).` : '이번 주는 긁는 복권 · 로또 · 내 방 · 암시장만 연다. 다른 곳은 주차가 오르면 열린다.') : null,
+    !G.endless && chapterAt(G.week) ? h('div', { class: 'hint hot center' }, `${chapterNow().name} 주. 이번만 넘기면 ${chapterNow().who}와의 셈이 끝난다.`) : isBoss() ? h('div', { class: 'hint hot center' }, '대목 주. 목표가 평소보다 크다.') : null,
+    G.potGift ? h('div', { class: 'kv' }, h('span', null, '탐욕의 항아리'), h('b', { class: 'plus' }, '+' + won(G.potGift))) : null,
+    G.heat ? h('div', { class: 'hint center' }, `빚 ${G.heat}등급 · 목표 +${Math.round(HEAT.target * G.heat * 100)}%`) : null,
+    h('div', { class: 'row center' }, btn('시작한다', 'main', start)));
+  const right = news ? h('div', { class: 'col wi-news' },
+    boss ? h('div', { class: 'panel news ' + (boss.good ? 'good' : 'bad') }, h('div', { class: 'lbl' }, `대목 주 · 목표 ${chapterAt(G.week) ? FLOW.chapMult : FLOW.bossMult}배`), h('div', { class: 'newv' }, h('b', null, boss.name), h('span', { html: boss.desc }))) : null,
+    cal ? h('div', { class: 'panel news good' }, h('div', { class: 'lbl' }, `${monthOf()}월의 행사`), h('div', { class: 'newv' }, h('b', null, cal.name), h('span', { html: cal.desc + (G.calGift ? ` <b>+${won(G.calGift)}</b>` : '') }))) : null,
+    nbr ? h('div', { class: 'panel news' }, h('div', { class: 'lbl' }, '다음 주는 대목'), h('div', { class: 'newv' }, h('b', null, nbr.name), h('span', { html: nbr.desc + ` 목표는 <b>${wonS(baseTarget(nb))}원</b>.` }))) : null,
+    opened.length ? h('div', { class: 'boki-row' }, mascot(opened.includes('shop') ? 'point' : 'happy', 64), h('div', { class: 'boki-say', html: opened.includes('shop') ? '약속한 <b>암시장</b>이다냥. 유물로 확률을 네 쪽으로 기울여.' : '새로 열린 곳이 있다냥. 거리에서 <b>N</b> 표시를 찾아 봐.' })) : null,
     opened.length ? h('div', { class: 'panel news good' }, h('div', { class: 'lbl' }, '새로 열린 곳'), opened.map((id) => h('div', { class: 'newv' }, h('b', null, VENUES[id].name), h('span', null, VENUES[id].new)))) : null,
-    boardNew() ? h('div', { class: 'panel news board' }, h('div', { class: 'lbl' }, '복권방 판갈이'), h('div', { class: 'newv' }, h('b', null, boardName()), h('span', null, `${wonS(boardTickets()[0].price)}원 ~ ${wonS(boardTickets()[4].price)}원짜리 다섯 장 · 도장은 새로 모은다${G.scratch.carry ? `(소개로 ${G.scratch.carry}개 받고 시작)` : ''}`))) : null,
-    G.week === 1 ? h('div', { class: 'hint center' }, '이번 주는 긁는 복권 · 로또 · 내 방만 연다. 다른 곳은 주차가 오르면 열린다.') : null,
-    G.week === FINAL_WEEK && !G.endless ? h('div', { class: 'hint hot center' }, '마지막 주. 이번만 넘기면 빚이 끝난다.') : null,
-    h('div', { class: 'row center' }, btn('시작한다', 'main', () => { G.phase = 'morning'; save(); closeModal(w); morning(); }))), { title: `${G.week}주차 목표`, lock: true, wide: opened.length > 0 });
+    G.week > 1 && G.quest ? h('div', { class: 'panel news' }, h('div', { class: 'lbl' }, '동네 사람들'), h('div', { class: 'newv' }, h('b', null, G.quest.who), h('span', null, `「${G.quest.text}」 · 사례 ${wonS(G.quest.reward)}원`)), G.rival ? h('div', { class: 'newv' }, h('b', null, '라이벌'), h('span', null, `${G.rival.name} — 이번 주에 더 많이 따면 상금`)) : null) : null,
+    boardNew() ? h('div', { class: 'panel news board' }, h('div', { class: 'lbl' }, '복권방 판갈이'), h('div', { class: 'newv' }, h('b', null, boardName()), h('span', null, `${wonS(boardTickets()[0].price)}원 ~ ${wonS(boardTickets()[4].price)}원짜리 다섯 장 · 도장은 새로 모은다${G.scratch.carry ? `(소개로 ${G.scratch.carry}개 받고 시작)` : ''}`))) : null) : null;
+  const w = modal(h('div', { class: 'intro' + (news ? ' wi-two' : '') }, left, right), { title: `${G.week}주차 목표`, lock: true, wide: !!news });
   SFX.morning();
 }
 function morning() {
   const ev = eventDef();
+  const after = () => { if (G.call && !G.call.done) callBox(); else hubCoach(); };
   const news = (G.scratch.news || []);
-  if (!ev && !news.length && !G.onsenMorning && !G.morningPension && !G.morningDividend && !(G.week === 1 && G.day === 0)) { G.phase = 'hub'; save(); if (G.day) toast(`${DAYS[G.day]}요일 아침`); hubCoach(); return; }
+  if (!ev && !news.length && !G.onsenMorning && !G.morningPension && !G.morningDividend && !G.morningRent && !(G.week === 1 && G.day === 0)) { G.phase = 'hub'; save(); if (G.day) toast(`${DAYS[G.day]}요일 아침`); after(); return; }
   const w = modal(h('div', { class: 'intro' },
     ev ? h('div', { class: 'panel news ' + (ev.good ? 'good' : 'bad') }, h('div', { class: 'lbl' }, '오늘의 소식'), h('div', { class: 'news-name' }, ev.name), h('div', { class: 'news-desc' }, ev.desc)) : null,
     G.morningPension ? h('div', { class: 'kv' }, h('span', null, '연금 입금'), h('b', { class: 'plus' }, '+' + won(G.morningPension))) : null,
     G.morningDividend ? h('div', { class: 'kv' }, h('span', null, '배당 입금'), h('b', { class: 'plus' }, '+' + won(G.morningDividend))) : null,
+    G.morningRent ? h('div', { class: 'kv' }, h('span', null, '가게 · 임대 수입'), h('b', { class: 'plus' }, '+' + won(G.morningRent))) : null,
     G.onsenMorning ? h('div', { class: 'onsen' }, (() => { const im = h('img', { src: 'assets/art/onsen/onsen.png', width: 256, height: 144, class: 'onsen-art', alt: '' }); im.onerror = () => im.replaceWith(ico('life', 'onsen', 2)); return im; })(), h('div', { class: 'p center', html: '온천에 다녀왔다. 카피바라 옆자리였다.<br><b>체력 +2 · 오늘 행운 +15%</b>' })) : null,
     news.length ? h('div', { class: 'panel' }, h('div', { class: 'lbl' }, '복권방 소식'), news.map((n) => h('div', { class: 'news-desc' }, n))) : null,
-    (G.week === 1 && G.day === 0) ? h('div', { class: 'p', html: '복권 한 번에 <b>체력 1</b>. 체력을 다 쓰면 <b>하루 마치기</b>.<br>' + (G.tut.on ? '처음이니 <b>길잡이</b>가 하나씩 짚어 준다.' : '<b>편의점 알바</b>는 잃을 일이 없는 돈이다. 진짜 확률로는 못 이기니 <b>암시장</b>에서 확률을 사자.') }) : null,
-    h('div', { class: 'row center' }, btn('나간다', 'main', () => { G.phase = 'hub'; G.morningPension = G.morningDividend = 0; G.scratch.news = []; G.onsenMorning = false; save(); closeModal(w); hubCoach(); }))), { title: `${G.week}주차 · ${DAYS[G.day]}요일 아침`, lock: true });
-  if (G.morningPension || G.morningDividend) SFX.coin();
+    (G.week === 1 && G.day === 0) ? h('div', { class: 'p', html: '복권 한 번에 <b>체력 1</b>. 체력을 다 쓰면 <b>하루 마치기</b>.<br>' + (G.tut.on ? '처음이니 <b>길잡이</b>가 하나씩 짚어 준다.' : `<b>편의점 알바</b>는 잃을 일이 없는 돈이다. 확률을 사는 <b>암시장</b>은 ${UNLOCK_WEEK.shop}주차에 열린다.`) }) : null,
+    h('div', { class: 'row center' }, btn('나간다', 'main', () => { G.phase = 'hub'; G.morningPension = G.morningDividend = G.morningRent = 0; G.scratch.news = []; G.onsenMorning = false; save(); closeModal(w); after(); }))), { title: `${G.week}주차 · ${DAYS[G.day]}요일 아침`, lock: true });
+  if (G.morningPension || G.morningDividend || G.morningRent) SFX.coin();
 }
 
 // ───────── 암시장 ─────────
@@ -236,9 +379,11 @@ async function runNight(skip) {
     if (st.kind === 'tax') { stage.append(h('div', { class: 'settle' }, ico('life', 'tax', 2), h('div', { class: 'draw-title' }, '세무서에서 나왔습니다'), h('div', { class: 'p center' }, '「벌었으면 세금 내야지.」'), h('div', { class: 'kv' }, h('span', null, '지난번 뒤로 번 돈'), h('b', null, won(st.base))), h('div', { class: 'kv' }, h('span', null, '세율'), h('b', null, Math.round(st.rate * 1000) / 10 + '%')), h('div', { class: 'kv' }, h('span', null, '낸 세금'), h('b', { class: 'minus' }, '−' + won(st.paid))))); SFX.stamp(); addCash(-st.paid); }
     if (st.kind === 'pension') await showPension(stage, st.draw, addCash);
     if (st.kind === 'lotto') await showLotto(stage, st.draw, addCash);
+    if (st.kind === 'toto') await showToto(stage, st, addCash);
     if (st.kind === 'second') await showSecond(stage, st, addCash);
+    if (st.kind === 'rival') await showRival(stage, st, addCash);
     if (st.kind === 'settle') await showSettle(stage, st, addCash);
-    if (quick) await wait(900); else await nextClick(foot, st.kind === 'settle' ? (st.ok || st.bailout ? '다음 주로' : '결과 보기') : '다음');
+    if (quick) await wait(900); else await nextClick(foot, st.kind === 'settle' ? (st.ok || st.bailout || st.nine ? '다음 주로' : '결과 보기') : '다음');
   }
   if (!rep.steps.length && !skip) await nextClick(foot, '아침으로');
   BUSY = false; shownMoney = null;
@@ -291,6 +436,22 @@ async function showPension(stage, d, addCash) {
   if (d.payout || d.daily) { stage.firstChild.append(h('div', { class: 'draw-total plus' }, [d.payout ? '+' + won(d.payout) : '', d.daily ? `연금 매일 +${won(d.daily)}` : ''].filter(Boolean).join(' · '), d.notes.map((n) => h('span', { class: 'note' }, n)))); const pc = d.results.reduce((a, r) => a + r.t.cost, 0); if (d.daily >= 1) { SFX.jackpot(); confetti(90); splash('mega', '연금 당첨!!', d.payout || 0, `매일 +${won(d.daily)}`); } else celebrate(d.payout, pc, d.notes); if (d.payout) addCash(d.payout); }
   else { stage.firstChild.append(h('div', { class: 'draw-total dim-t' }, '이번 주는 꽝')); mourn('꽝', '연금복권'); }
 }
+async function showRival(stage, st, addCash) {
+  const box = h('div', { class: 'draw' }, h('div', { class: 'draw-title' }, `이번 주 당첨왕 — ${st.name}와 겨루기`), h('div', { class: 'kv' }, h('span', null, '상대가 딴 돈'), h('b', null, won(st.rival))), h('div', { class: 'kv' }, h('span', null, '내가 딴 돈'), h('b', { class: st.win ? 'plus' : 'minus' }, won(st.me))));
+  stage.append(box); await wait(700);
+  if (st.win) { box.append(h('div', { class: 'draw-total plus' }, `이겼다! 상금 +${won(st.prize)}`, st.fish ? h('span', { class: 'note' }, ['멸치 ', fishTag('+' + st.fish)]) : null)); SFX.win(); addCash(st.prize); }
+  else { box.append(h('div', { class: 'draw-total dim-t' }, '이번 주는 졌다')); SFX.lose(); }
+}
+async function showToto(stage, st, addCash) {
+  const rows = st.games.map((g) => ({ g, out: h('span', { class: 'line-out' }, '?') }));
+  const box = h('div', { class: 'draw wide' }, h('div', { class: 'draw-title' }, '스포츠 토토 결과'), rows.map((x) => h('div', { class: 'line mline' }, h('b', { class: 'mname' }, x.g.a), h('span', { class: 'dim-t' }, 'vs'), h('b', { class: 'mname' }, x.g.b), x.out)));
+  stage.append(box); await wait(500);
+  for (const x of rows) { x.out.textContent = `${x.g.score[0]} : ${x.g.score[1]} · ${['홈 승', '무승부', '원정 승'][x.g.r]}`; x.out.classList.add('pop'); SFX.ball(); await wait(600); }
+  for (const s of st.slips) box.append(h('div', { class: 'line pop' }, h('span', null, s.picks.map((k, i) => (k == null ? null : `${i + 1}경기 ${['승', '무', '패'][k]}`)).filter(Boolean).join(' · ')), h('span', { class: 'line-out ' + (s.hit ? 'plus' : 'dim-t') }, s.hit ? `적중 ×${s.odds.toFixed(2)} · +${won(s.payout)}` : '빗나감')));
+  const cost = st.slips.reduce((a, s) => a + s.amount, 0), notes = st.slips.flatMap((s) => s.notes);
+  if (st.total) { box.append(h('div', { class: 'draw-total plus' }, '+' + won(st.total))); celebrate(st.total, cost, notes); addCash(st.total); }
+  else { box.append(h('div', { class: 'draw-total dim-t' }, '이번 주는 꽝')); mourn('꽝', '스포츠 토토'); }
+}
 async function showLotto(stage, d, addCash) {
   const tray = h('div', { class: 'tray' });
   const rows = d.results.map((r, i) => ({ r, balls: r.line.nums.map((n) => h('i', { class: 'lb c' + Math.floor((n - 1) / 10) }, n)), out: h('span', { class: 'line-out' }), name: LINE_NAMES[i] }));
@@ -307,15 +468,17 @@ async function showLotto(stage, d, addCash) {
 }
 async function showSettle(stage, st, addCash) {
   const stamp = h('div', { class: 'stamp' });
-  stage.append(h('div', { class: 'settle' }, ico('ui', 'debt', 2), h('div', { class: 'draw-title' }, '사채업자가 문을 두드린다'),
+  stage.append(h('div', { class: 'settle' }, ico('ui', 'debt', 2), h('div', { class: 'draw-title' }, `${chapterNow(st.week || G.week).who}${'이가'.charAt(((chapterNow(st.week || G.week).who.charCodeAt(chapterNow(st.week || G.week).who.length - 1) - 0xAC00) % 28) ? 0 : 1)} 문을 두드린다`),
     h('div', { class: 'kv' }, h('span', null, st.loan ? '이번 주 목표 + 사채' : '이번 주 목표'), h('b', null, won(st.target))),
     st.sold ? h('div', { class: 'kv' }, h('span', null, '거래소 포지션 정리'), h('b', { class: 'plus' }, '+' + won(st.sold))) : null,
     h('div', { class: 'kv' }, h('span', null, '가진 돈'), h('b', { class: st.ok ? 'plus' : 'minus' }, won(st.money))), stamp));
   await wait(900);
-  stamp.textContent = st.ok ? '상환 완료' : st.bailout ? '한 주 연장' : '파산'; stamp.classList.add('on', st.ok ? 'ok' : st.bailout ? 'warn' : 'bad'); SFX.stamp();
+  stamp.textContent = st.ok ? '상환 완료' : st.bailout || st.nine ? '한 주 연장' : '파산'; stamp.classList.add('on', st.ok ? 'ok' : st.bailout || st.nine ? 'warn' : 'bad'); SFX.stamp();
   if (st.ok) { addCash(-st.target); await wait(300); SFX.win(); if (st.saver) { stage.firstChild.append(h('div', { class: 'hint hot center' }, `저축왕: 남은 돈의 10% +${won(st.saver)}`)); addCash(st.saver); } }
   else if (st.bailout) { addCash(-st.money); stage.firstChild.append(h('div', { class: 'hint hot center' }, '사채 연장서를 썼다. 가진 돈은 전부 가져갔다.')); }
+  else if (st.nine) { addCash(-st.money); stage.firstChild.append(h('div', { class: 'boki-row' }, mascot('shock', 64), h('div', { class: 'boki-say', html: `<b>아홉 목숨</b> 하나를 썼다냥. 모자란 <b>${won(st.nine)}</b>은 다음 주 목표에 얹힌다.` }))); }
   else SFX.lose();
+  if (st.fish) stage.firstChild.append(h('div', { class: 'hint center' }, fishTag('+' + st.fish), ' 멸치를 받았다'));
 }
 
 // ───────── 보상 ─────────
@@ -326,7 +489,7 @@ SCREENS.reward = (root) => {
     if (G.relics.length < relicSlots()) { takeReward(i); SFX.buy(); go('hub'); return; }
     const w = modal(h('div', null, h('p', { class: 'p' }, '유물 칸이 가득 찼다. 버릴 유물을 고른다.'), h('div', { class: 'row center wrap' }, G.relics.map((id) => { const b = h('button', { class: 'slot rar-b-' + relicDef(id).rar, tip: relicTip(id) }, relicIco(id)); b.onclick = () => { closeModal(w); takeReward(i, id); SFX.buy(); go('hub'); }; return b; })), h('div', { class: 'row end' }, btn('그만둔다', '', () => closeModal(w)))), { title: '유물 바꾸기' });
   };
-  root.append(h('div', { class: 'reward' }, h('div', { class: 'rw-title' }, start ? '밑천 하나를 고른다' : `${G.week - 1}주차를 넘겼다`), h('div', { class: 'rw-sub' }, start ? '공짜로 유물 하나를 들고 시작한다.' : '사채업자가 기분이 좋다. 하나를 가져간다.'),
+  root.append(h('div', { class: 'reward' }, h('div', { class: 'rw-title' }, start ? '복이가 주워 온 물건' : `${G.week - 1}주차를 넘겼다`), h('div', { class: 'rw-sub' }, start ? '셋 중 하나를 들고 시작한다냥.' : '사채업자가 기분이 좋다. 하나를 가져간다.'),
     h('div', { class: 'shop-row' }, r.options.map((id, i) => { const d = relicDef(id); return h('div', { class: 'scard rar-b-' + d.rar }, h('div', { class: 'scard-kind', html: `<span class="rar rar-${d.rar}">${RARITY[d.rar].ko}</span> ${TAGS[d.tag]}` }), relicIco(id, 2), h('div', { class: 'scard-name' }, d.name), h('div', { class: 'scard-desc', html: d.desc }), btn('가져간다', 'main', () => pickRelic(i))); }),
       r.cash ? h('div', { class: 'scard cash' }, h('div', { class: 'scard-kind' }, '현금'), ico('ui', 'won', 2), h('div', { class: 'scard-name' }, '+' + won(r.cash)), h('div', { class: 'scard-desc' }, '유물 대신 돈으로 받는다.'), btn('돈으로 받는다', '', () => { takeReward(-1); SFX.coin(); go('hub'); })) : null)));
   r.options.forEach((id) => { if (!META.seenRelics[id]) META.seenRelics[id] = 1; }); saveMeta();
@@ -337,28 +500,73 @@ function statRows() {
   const s = G.stats;
   return [['넘긴 주', (G.phase === 'over' ? G.week - 1 : G.week - 1) + '주'], ['복권 · 경주', s.plays + '번'], ['당첨', s.wins + '번'], ['당첨금 합계', won(s.won)], ['가장 큰 한 방', won(s.best)]].map(([a, b]) => h('div', { class: 'kv' }, h('span', null, a), h('b', null, b)));
 }
+// 이번 판에서 번 멸치와 새로 딴 업적(끝 화면)
+function runMeta() {
+  const got = (G.achJust || []).splice(0).map((id) => ACH.find((a) => a.id === id)).filter(Boolean);
+  return h('div', { class: 'panel runmeta' }, h('div', { class: 'kv' }, h('span', null, '이번 판에서 번 멸치'), h('b', null, fishTag('+' + (G.fishRun || 0)))),
+    got.length ? h('div', { class: 'lbl' }, '새로 딴 업적') : null, got.map((a) => h('div', { class: 'kv' }, h('span', null, a.name), h('b', { class: 'plus' }, a.desc))));
+}
 SCREENS.over = (root) => {
   root.append(h('div', { class: 'endscr bad' }, ico('ui', 'broke', 2), h('div', { class: 'end-title' }, '파산'), h('div', { class: 'rw-sub' }, `${G.week}주차 목표 ${won(target())}을 채우지 못했다.`),
-    h('div', { class: 'panel stats' }, statRows()), h('div', { class: 'row center' }, G.relics.map((id) => h('div', { class: 'slot rar-b-' + relicDef(id).rar, tip: relicTip(id) }, relicIco(id)))),
-    h('div', { class: 'row center' }, btn('타이틀로', '', () => { clearRun(); G = null; go('title'); }), btn('다시 한다', 'main', () => { shownMoney = null; newRun(); ST.week = 0; go('pick'); }))));
+    h('div', { class: 'row center top' }, h('div', { class: 'panel stats' }, statRows()), runMeta()), h('div', { class: 'row center' }, G.relics.map((id) => h('div', { class: 'slot rar-b-' + relicDef(id).rar, tip: relicTip(id) }, relicIco(id)))),
+    h('div', { class: 'row center' }, btn('타이틀로', '', () => { clearRun(); G = null; go('title'); }), btn(['복이의 스킬 ', fishTag(META.fish)], '', () => skillBox()), btn('다시 한다', 'main', () => { shownMoney = null; newRun(); ST.week = 0; go('pick'); }))));
   SFX.lose();
 };
+// 장 결산(5 · 13 · 26 · 39 · 52주를 넘겼을 때): 끝낼지 이어 갈지 고른다
 SCREENS.won = (root) => {
-  root.append(h('div', { class: 'endscr good' }, ico('ui', 'trophy', 2), h('div', { class: 'end-title' }, '완납!'), h('div', { class: 'rw-sub' }, `${FINAL_WEEK}주 만에 빚을 다 갚았다. 남은 돈 ${won(G.money)}.`),
-    h('div', { class: 'panel stats' }, statRows()),
-    h('div', { class: 'row center' }, btn('여기서 끝낸다', '', () => { G.phase = 'done'; save(); clearRun(); G = null; go('title'); }), btn('무한 모드로 계속한다', 'main', () => { G.endless = true; G.phase = 'reward'; save(); go('reward'); }))));
+  const ch = chapterAt(G.chapter || G.week - 1) || CHAPTERS[0], last = ch === CHAPTERS[CHAPTERS.length - 1];
+  const end = () => { runEndFish(false); G.phase = 'done'; save(); clearRun(); G = null; go('title'); };
+  const on = () => { if (last) G.endless = true; G.phase = 'reward'; save(); go('reward'); };
+  root.append(h('div', { class: 'endscr good' }, ico('ui', 'trophy', 2), h('div', { class: 'end-title' }, ch.name + '!'), h('div', { class: 'rw-sub' }, `${ch.w}주째. ${ch.text} 남은 돈 ${won(G.money)}.`),
+    h('div', { class: 'row center top' }, h('div', { class: 'panel stats' }, statRows()), runMeta()),
+    ch.next ? h('div', { class: 'boki-row' }, mascot('point', 64), h('div', { class: 'boki-say' }, ch.next + ' 계속할 거냥?')) : null,
+    h('div', { class: 'row center' }, btn('여기서 끝낸다', '', end), btn(last ? '무한 모드로 계속한다' : `계속한다 · ${ch.w + 1}주차로`, 'main', on))));
   SFX.bigwin(); confetti(90);
 };
-
-// ───────── 창: 도감 · 방법 · 설정 · 메뉴 ─────────
-function collection() {
-  const rs = Object.values(META.seenRelics).length, cs = Object.values(META.seenCheats).length;
+// ───────── 복이의 스킬(영구 성장) ─────────
+const fishTag = (n) => h('span', { class: 'fish' }, h('i'), String(n));
+function skillBox(after) {
+  const re = () => { closeModal(w); skillBox(after); };
+  const card = (d) => {
+    const lv = skill(d.id), max = d.cost.length, c = skillCost(d.id);
+    return h('div', { class: 'sk' + (lv >= max ? ' full' : '') }, h('div', { class: 'sk-head' }, h('b', null, d.name), h('span', { class: 'pips' }, d.cost.map((_, i) => h('i', { class: i < lv ? 'on' : '' })))),
+      h('div', { class: 'sk-desc', html: d.desc }),
+      lv >= max ? h('span', { class: 'room-own' }, '다 배움') : (() => { const b = btn(fishTag(c), 'main', () => { if (buySkill(d.id)) { SFX.buy(); re(); } }, META.fish < c ? `멸치 ${c}` : ''); b._tip = `<div class="tt-name">${lv ? '한 단계 더 배운다' : '배운다'}</div><div class="tt-desc">멸치 ${c}마리</div>`; return b; })());
+  };
+  const w = modal(h('div', { class: 'skills' },
+    h('div', { class: 'boki-row' }, mascot('idle', 64), h('div', { class: 'boki-say', html: `멸치 <b>${META.fish}마리</b>. 한번 배운 건 다음 판에도 간다냥.<br><span class="dim-t">멸치는 주를 넘길 때, 업적을 딸 때 받는다.</span>` }), h('div', { class: 'fishbig' }, fishTag(META.fish))),
+    h('div', { class: 'sk-cols' }, Object.keys(SKILL_BRANCH).map((b) => h('div', { class: 'sk-col' }, h('div', { class: 'lbl' }, `${SKILL_BRANCH[b][0]} · ${SKILL_BRANCH[b][1]}`), SKILLS.filter((d) => d.branch === b).map(card)))),
+    h('div', { class: 'row end' }, btn('닫기', '', () => closeModal(w)))), { title: '복이의 스킬', cls: 'xwide', onClose: after });
+}
+// ───────── 도감 · 업적 ─────────
+const COLL_TABS = [['relic', '유물 · 치트'], ['tix', '복권'], ['life', '살림'], ['ach', '업적'], ['rec', '기록']];
+function collection(tab) {
+  tab = tab || 'relic';
   const cell = (seen, icon, tip) => h('div', { class: 'slot mini' + (seen ? '' : ' unseen'), tip: seen ? tip : '<div class="tt-name">???</div><div class="tt-desc">아직 본 적 없다.</div>' }, seen ? icon() : h('span', { class: 'q' }, '?'));
+  const tipOf = (name, sub) => `<div class="tt-name">${name}</div><div class="tt-desc">${sub}</div>`;
+  let body;
+  if (tab === 'relic') {
+    const rs = Object.keys(META.seenRelics).length, cs = Object.keys(META.seenCheats).length;
+    body = [h('div', { class: 'lbl' }, `유물 ${rs}/${RELICS.length}`), h('div', { class: 'coll-grid' }, RELICS.map((r) => cell(META.seenRelics[r.id], () => relicIco(r.id, 0.75), relicTip(r.id)))),
+      h('div', { class: 'lbl' }, `치트 ${cs}/${CHEATS.length}`), h('div', { class: 'coll-grid' }, CHEATS.map((c) => cell(META.seenCheats[c.id], () => cheatIco(c.id, 0.75), cheatTip(c.id))))];
+  } else if (tab === 'tix') {
+    const n = BOARDS.reduce((a, b, bi) => a + b.tickets.filter((_, i) => META.tix[`b${bi + 1}_${i}`]).length, 0);
+    body = [h('div', { class: 'lbl' }, `긁어 본 복권 ${n}/${BOARDS.length * TICKET_SLOTS.length}`), BOARDS.map((b, bi) => h('div', { class: 'coll-row' }, h('b', null, b.name), h('div', { class: 'coll-grid' }, b.tickets.map((t, i) => { const x = META.tix[`b${bi + 1}_${i}`]; return cell(x, () => ico(b.b, t[1], 0.75), x ? tipOf(t[0], `긁은 장수 ${x.n.toLocaleString('ko-KR')}장<br>최고 당첨 ${won(x.best)}`) : ''); }))))];
+  } else if (tab === 'life') {
+    const own = (id) => META.items[id];
+    const grp = (label, list, icon) => [h('div', { class: 'lbl' }, `${label} ${list.filter((x) => own(x.id)).length}/${list.length}`), h('div', { class: 'coll-grid' }, list.map((x) => cell(own(x.id), () => icon(x), tipOf(x.name, x.desc))))];
+    body = [grp('가구', ROOM, (x) => ico('room', x.id, 0.75)), grp('옷 · 장신구', FASHION, (x) => ico('fashion', x.id, 0.75)), grp('차', CARS, (x) => spr('sprites', 'cars', x.id, 24, 24, () => ico('life', 'carkey', 0.75))), grp('집', HOUSES.slice(1), () => ico('life', 'house', 0.75))];
+  } else if (tab === 'ach') {
+    const got = ACH.filter((a) => META.ach[a.id]).length, kinds = { c: '누적', r: '한 판', h: '숨김' };
+    body = [h('div', { class: 'lbl' }, `업적 ${got}/${ACH.length}`), h('div', { class: 'ach-list' }, ACH.map((a) => { const on = !!META.ach[a.id], hide = a.kind === 'h' && !on; return h('div', { class: 'ach' + (on ? ' on' : '') }, h('i', { class: 'ach-k k-' + a.kind }, kinds[a.kind]), h('b', null, hide ? '???' : a.name), h('span', null, hide ? '숨은 업적' : a.desc), h('span', { class: 'ach-f' }, fishTag(a.fish))); }))];
+  } else {
+    body = [h('div', { class: 'kv4' }, [['시작한 판', META.runs + '번'], ['완납', META.wins + '번'], ['가장 멀리', META.bestWeek + '주'], ['가장 큰 한 방', won(META.biggestWin)], ['긁은 복권', tally('scratch').toLocaleString('ko-KR') + '장'], ['당첨', tally('wins').toLocaleString('ko-KR') + '번'], ['넘긴 주 합계', tally('weeks') + '주'], ['모은 멸치(누적)', META.fishTotal + '마리']].map(([a, b]) => h('div', { class: 'kv' }, h('span', null, a), h('b', null, b)))),
+      !G || SCREEN === 'title' ? h('div', { class: 'row center' }, btn('도입부 컷신 다시 보기', '', () => { closeModal(w); go('intro', 'replay'); })) : null];
+  }
   const w = modal(h('div', { class: 'coll' },
-    h('div', { class: 'lbl' }, `유물 ${rs}/${RELICS.length}`), h('div', { class: 'coll-grid' }, RELICS.map((r) => cell(META.seenRelics[r.id], () => relicIco(r.id, 0.75), relicTip(r.id)))),
-    h('div', { class: 'lbl' }, `치트 ${cs}/${CHEATS.length}`), h('div', { class: 'coll-grid' }, CHEATS.map((c) => cell(META.seenCheats[c.id], () => cheatIco(c.id, 0.75), cheatTip(c.id)))),
-    h('div', { class: 'lbl' }, '기록'), h('div', { class: 'kv4' }, [['시작한 판', META.runs + '번'], ['완납', META.wins + '번'], ['가장 멀리', META.bestWeek + '주'], ['가장 큰 한 방', won(META.biggestWin)]].map(([a, b]) => h('div', { class: 'kv' }, h('span', null, a), h('b', null, b)))),
-    h('div', { class: 'row end' }, btn('닫기', '', () => closeModal(w)))), { title: '도감 · 기록', wide: true });
+    h('div', { class: 'tabs' }, COLL_TABS.map(([id, name]) => { const b = h('button', { class: 'tab' + (id === tab ? ' on' : '') }, name); b.onclick = () => { SFX.click(); closeModal(w); collection(id); }; return b; })),
+    h('div', { class: 'coll-body' }, body),
+    h('div', { class: 'row end' }, btn('닫기', '', () => closeModal(w)))), { title: '도감 · 업적', wide: true });
 }
 function howto() {
   const w = modal(h('div', null, HOWTO.map(([a, b]) => h('div', { class: 'how' }, h('b', null, a), h('span', { html: b }))), h('div', { class: 'row end' }, btn('닫기', '', () => closeModal(w)))), { title: '게임 방법', wide: true });

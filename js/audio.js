@@ -74,7 +74,7 @@ const SFX = (() => {
 const BGM = (() => {
   let el = null, cur = null, want = null, unlocked = false, idx = 0;
   const vol = () => Math.max(0, Math.min(1, META.opt.music * 0.7));
-  function fade(a, to, ms, done) { const from = a.volume, t0 = performance.now(); const step = (t) => { const k = Math.min(1, (t - t0) / ms); a.volume = from + (to - from) * k; if (k < 1) requestAnimationFrame(step); else if (done) done(); }; requestAnimationFrame(step); }
+  function fade(a, to, ms, done) { const from = a.volume, t0 = performance.now(); const step = (t) => { const k = Math.min(1, (t - t0) / ms); a.volume = Math.max(0, Math.min(1, from + (to - from) * k)); if (k < 1) requestAnimationFrame(step); else if (done) done(); }; requestAnimationFrame(step); }
   function start(key) {
     const pickd = META.bgm && META.bgm[key];      // 설정에서 고른 곡이 있으면 그 곡만
     const list = pickd ? [pickd] : (BGM_TRACKS[key] || []);
