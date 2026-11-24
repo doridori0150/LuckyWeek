@@ -1,9 +1,9 @@
 #!/bin/bash
 # 공방(asset-kit works/luckyweek/ui)에 납품된 그림을 게임 assets/ 로 복사한다.
-#   icons-<묶음> → assets/icons/<묶음>/   sprites-<묶음> → assets/sprites/<묶음>/   art-<이름> → assets/art/<이름>/   run-<묶음> → assets/run/<묶음>/
+#   icons-<묶음> → assets/icons/<묶음>/   sprites- → assets/sprites/   art- → assets/art/   run- → assets/run/   avatar-<인물> → assets/avatar/<인물>/   plate-<방> → assets/plate/<방>/
 SRC=${1:-$HOME/Projects/game/asset-kit/works/luckyweek/ui}
 cd "$(dirname "$0")/.." || exit 1
-for kind in icons sprites art run; do
+for kind in icons sprites art run avatar plate; do
   for d in "$SRC"/$kind-*; do
     [ -d "$d" ] || continue
     b=$(basename "$d"); b=${b#$kind-}; mkdir -p "assets/$kind/$b"

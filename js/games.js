@@ -3,124 +3,340 @@
 
 // 화면을 다시 그려도 남는 고른 값
 const ST = { week: 0, scratch: { tier: 0, res: null }, pb: { bet: 'odd', amount: null, last: null }, race: { pick: 0, amount: null, res: null }, lotto: { nums: [], amount: null }, pension: { d: [7, 7, 7, 7], amount: null }, market: { pick: 'a_index', dir: 1, amount: null } };
-function syncST() { if (ST.week !== G.week) { ST.week = G.week; ST.pb.amount = ST.race.amount = ST.lotto.amount = ST.pension.amount = ST.market.amount = null; ST.scratch.tier = scratchTiers().length - 1; ST.scratch.res = null; ST.pb.last = null; ST.race.res = null; ST.lotto.nums = []; } }
+function syncST() { if (ST.week !== G.week) { ST.week = G.week; ST.pb.amount = ST.race.amount = ST.lotto.amount = ST.pension.amount = ST.market.amount = null; ST.scratch.tier = null; ST.scratch.res = null; ST.pb.last = null; ST.race.res = null; ST.lotto.nums = []; } }
 
 function venueHead(title, sub) {
-  return h('div', { class: 'vhead' }, btn('← 거리로', '', () => { SFX.back(); go('hub'); }), h('div', { class: 'vtitle' }, title), h('div', { class: 'vsub', html: sub || '' }));
+  return h('div', { class: 'vhead' }, btn(SCREEN === 'market' ? '← 방으로' : '← 거리로', '', () => { SFX.back(); go(SCREEN === 'market' ? 'hub' : 'street'); }), h('div', { class: 'vtitle' }, title), h('div', { class: 'vsub', html: sub || '' }));
 }
+// 단골 등급 표시(가게 머리줄)
+function regChip(g) { const lv = regLevel(g), nx = regNext(g); return `<span class="regchip" title="">단골 ${lv}등급</span> 한 번에 <b>${won(vLimit(g))}</b>까지` + (nx ? ` · 다음 등급까지 ${nx}번` : ' · 최고 등급'); }
 function resultBox(res, lines) {
   // lines: [[글, 클래스]] — 결과 요약 상자
   return h('div', { class: 'result ' + (res.win ? 'win' : 'lose') }, lines.map(([t, c]) => h('div', { class: c || '' }, t)), res.notes && res.notes.length ? h('div', { class: 'notes' }, res.notes.map((n) => h('span', { class: 'note' }, n))) : null);
 }
+// 당첨 연출: 건 돈 대비 배수로 당첨 · 중박 · 대박 · 초대박
 function celebrate(payout, stake, notes) {
-  const big = payout >= stake * 10, combo = (notes || []).filter((n) => /[×+]\d/.test(n)).length;
-  if (big) { SFX.bigwin(); confetti(60); } else SFX.win();
+  const [, kind, title] = winTier(payout, stake), combo = (notes || []).filter((n) => /[×+]\d/.test(n)).length;
+  if (kind === 'mega') { SFX.jackpot(); confetti(110); setTimeout(() => confetti(80), 900); }
+  else if (kind === 'big') { SFX.bigwin(); confetti(60); }
+  else SFX.win();
   floatText('+' + won(payout), 'plus');
-  if (combo >= 2) { const f = h('div', { class: 'combo' }, `콤보 ${combo}단!`); $('#fx').append(f); setTimeout(() => f.remove(), 1400); }
+  return splash(kind, title, payout, combo >= 2 ? `콤보 ${combo}단 · ` + notes.slice(0, 4).join(' · ') : (notes && notes.length ? notes.slice(0, 3).join(' · ') : ''));
 }
-function settleHold() { HOLD = 0; tweenMoney(); }
+// 꽝 · 빗나감
+function mourn(title, sub) { SFX.lose(); return splash('lose', title, 0, sub || ''); }
+function settleHold() { HOLD = 0; tweenMoney(); luckFx(); }
 
 // ───────── 긁는 복권 ─────────
+// 긁는 판: res.cells를 은박으로 덮고 긁게 한다. 다 열리면 결과를 보여 주고 onDone(아래 줄)을 부른다
+function scratchBoard(mount, t, res, onDone) {
+  BUSY = true; mount.innerHTML = '';
+  const W = 216, H = 132, CW = 72, CH = 44;
+  const cellText = (a) => (typeof a === 'number' ? wonS(a) : a === 'J' ? '잭팟' : BONUS[a].label);
+  const isBonus = (a) => typeof a === 'string' && a !== 'J';
+  const cells = res.cells.map((a) => h('div', { class: 'cell' + (a === 'J' ? ' jack' : isBonus(a) ? ' bonus' : '') }, cellText(a)));
+  const cv = h('canvas', { width: W, height: H, class: 'foil' });
+  const banner = h('div', { class: 'tk-banner' });
+  const tk = h('div', { class: 'ticket hue-' + t.hue + (res.gold ? ' gold' : '') }, h('div', { class: 'tk-head' }, (res.gold ? '황금 ' : '') + t.name), h('div', { class: 'grid', style: { width: W + 'px', height: H + 'px' } }, cells, cv), banner);
+  const foot = h('div', { class: 'row center wrap' }, (() => { const b = btn('한 번에 긁기', '', () => revealAll()); b.classList.add('always'); return b; })());
+  mount.append(tk, foot);
+  const c = cv.getContext('2d');
+  c.fillStyle = '#8b9bb4'; c.fillRect(0, 0, W, H);
+  for (let y = 0; y < H; y += 4) for (let x = (y / 4 % 2) * 4; x < W; x += 8) { c.fillStyle = '#c0cbdc'; c.fillRect(x, y, 4, 4); }
+  c.fillStyle = '#5a6988'; for (let i = 1; i < 3; i++) { c.fillRect(i * CW - 1, 0, 2, H); c.fillRect(0, i * CH - 1, W, 2); }
+  c.globalCompositeOperation = 'destination-out';
+  const BS = 4, cols = W / BS, rows = H / BS, done = new Uint8Array(cols * rows), open = Array(9).fill(false);
+  let finished = false, down = false;
+  const reached = {}, reachTag = h('div', { class: 'reach-tag' }); tk.append(reachTag);
+  function openCell(k, quiet) {
+    if (open[k]) return; open[k] = true;
+    c.fillRect((k % 3) * CW, Math.floor(k / 3) * CH, CW, CH); cells[k].classList.add('open');
+    if (!quiet) { if (isBonus(res.cells[k])) SFX.stamp(); else SFX.reveal(); }
+    if (!open.every(Boolean)) {
+      const cnt = {}; open.forEach((o, i) => { if (o) cnt[res.cells[i]] = (cnt[res.cells[i]] || 0) + 1; });
+      const rank = (a) => (a === 'J' ? Infinity : Number(a));
+      const pair = Object.keys(cnt).filter((a) => cnt[a] === 2 && !reached[a]).sort((a, b) => rank(b) - rank(a))[0];
+      if (pair) { reached[pair] = true; open.forEach((o, i) => { if (o && String(res.cells[i]) === pair) cells[i].classList.add('reach'); }); SFX.reach(); reachTag.textContent = pair === 'J' ? '리치! 잭팟 하나만 더' : `리치! ${wonS(Number(pair))}원 하나만 더`; reachTag.classList.remove('on'); void reachTag.offsetWidth; reachTag.classList.add('on'); tk.classList.add('tense'); }
+      const tri = Object.keys(cnt).find((a) => cnt[a] === 3); if (tri) open.forEach((o, i) => { if (o && String(res.cells[i]) === tri) cells[i].classList.add('hit'); });
+    }
+    if (open.every(Boolean)) finish();
+  }
+  function scratchAt(x, y) {
+    const R = coinNow().r; c.beginPath(); c.arc(x, y, R, 0, 7); c.fill(); SFX.scratch();
+    for (let by = Math.max(0, Math.floor((y - R) / BS)); by <= Math.min(rows - 1, Math.floor((y + R) / BS)); by++)
+      for (let bx = Math.max(0, Math.floor((x - R) / BS)); bx <= Math.min(cols - 1, Math.floor((x + R) / BS)); bx++) {
+        const dx = bx * BS + 2 - x, dy = by * BS + 2 - y; if (dx * dx + dy * dy <= R * R) done[by * cols + bx] = 1;
+      }
+    for (let k = 0; k < 9; k++) {
+      if (open[k]) continue;
+      const x0 = (k % 3) * CW / BS, y0 = Math.floor(k / 3) * CH / BS; let n = 0;
+      for (let yy = 0; yy < CH / BS; yy++) for (let xx = 0; xx < CW / BS; xx++) n += done[(y0 + yy) * cols + x0 + xx];
+      if (n >= (CW / BS) * (CH / BS) * 0.35) openCell(k);
+    }
+  }
+  const pos = (e) => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) / SCALE, (e.clientY - r.top) / SCALE]; };
+  let lx = 0, ly = 0;
+  cv.addEventListener('pointerdown', (e) => { if (finished) return; down = true; cv.setPointerCapture(e.pointerId); [lx, ly] = pos(e); scratchAt(lx, ly); });
+  cv.addEventListener('pointermove', (e) => { if (!down || finished) return; const [x, y] = pos(e), d = Math.hypot(x - lx, y - ly), n = Math.max(1, Math.ceil(d / 4)); for (let i = 1; i <= n; i++) scratchAt(lx + (x - lx) * i / n, ly + (y - ly) * i / n); lx = x; ly = y; });
+  const up = () => { down = false; }; cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+  async function revealAll() { if (finished) return; for (let k = 0; k < 9; k++) { if (!open[k]) { if (tk.classList.contains('tense') && open.filter(Boolean).length >= 7) await wait(320); openCell(k); await wait(tk.classList.contains('tense') ? 150 : 70); } } }
+  function finish() {
+    if (finished) return; finished = true; BUSY = false; cv.remove(); tk.classList.remove('tense'); reachTag.classList.remove('on'); cells.forEach((el) => el.classList.remove('reach'));
+    cells.forEach((el, k) => { if (isBonus(res.cells[k])) el.classList.add('hit'); });
+    if (res.jackpotHit) { cells.forEach((el, k) => { if (res.cells[k] === 'J') el.classList.add('hit'); }); banner.textContent = '잭팟! +' + won(res.payout); banner.className = 'tk-banner win'; SFX.jackpot(); confetti(110); setTimeout(() => confetti(80), 900); floatText('+' + won(res.payout), 'plus'); splash('mega', '잭팟!!', res.payout, '쌓인 잭팟을 통째로'); }
+    else if (res.win) { cells.forEach((el, k) => { if (res.cells[k] === res.prize) el.classList.add('hit'); }); banner.textContent = '당첨! +' + won(res.payout); banner.className = 'tk-banner win'; celebrate(res.payout, res.price, res.notes); }
+    else if (res.bonus === 'free') { banner.textContent = '꽝 · 한 장 더!'; banner.className = 'tk-banner win'; SFX.win(); splash('win', '한 장 더!', 0, '복권 값과 체력을 돌려받았다'); floatText('+' + won(res.back), 'plus'); }
+    else { banner.textContent = '꽝' + (res.back ? ` · ${won(res.back)} 환불` : ''); banner.className = 'tk-banner lose'; mourn('꽝', res.back ? `${won(res.back)} 환불` : ''); if (res.back) floatText('+' + won(res.back), 'plus'); }
+    settleHold(); hud();
+    foot.innerHTML = '';
+    if (res.notes.length) foot.append(h('div', { class: 'notes' }, res.notes.map((n) => h('span', { class: 'note' }, n))));
+    onDone(foot);
+  }
+}
 SCREENS.scratch = (root) => {
   syncST();
-  const st = ST.scratch, tiers = scratchTiers();
-  if (st.tier >= tiers.length) st.tier = tiers.length - 1;
-  const t = tiers[st.tier], odds = scratchOdds(t.price);
-  const left = h('div', { class: 'col s-left' }, h('div', { class: 'lbl' }, '복권 고르기'),
-    tiers.map((x, i) => { const b = h('button', { class: 'tier hue-' + x.hue + (i === st.tier ? ' on' : '') }, ico('play', x.id), h('div', null, h('div', { class: 'tier-name' }, x.name), h('div', { class: 'tier-price' }, won(x.price), x.price < x.base ? h('s', null, wonS(x.base)) : null))); b.onclick = () => { if (BUSY) return; SFX.click(); st.tier = i; st.res = null; rerender(); }; return b; }),
-    G.week < 5 ? h('div', { class: 'hint' }, `다음 주에 새 복권이 열린다`) : null);
-  const right = h('div', { class: 'col s-right' }, h('div', { class: 'lbl' }, '당첨금과 지금 확률'),
-    h('div', { class: 'ptable' }, SCRATCH_TABLE.map(([m], i) => h('div', { class: 'prow' }, h('span', null, won(m * t.base * (has('scratcher') ? 2 : 1))), h('span', { class: 'dim-t' }, pct(odds.each[i])))).reverse()),
-    h('div', { class: 'pfoot' }, '당첨 확률 ', h('b', null, pct(odds.win))),
-    G.buffs.scanner ? h('div', { class: 'hint hot' }, '스캐너 대기: 꽝이면 사지 않는다') : null);
-  const mid = h('div', { class: 'col s-mid' });
-  root.append(venueHead('긁는 복권', '같은 금액 <b>3개</b>가 나오면 그 금액을 받는다'), h('div', { class: 'vbody' }, left, mid, right));
-
-  const buyBtn = (label) => btn(`${label} · ${won(t.price)}`, 'main', buy, G.stamina < 1 ? '체력 없음' : G.money < t.price ? '돈 부족' : '');
+  const st = ST.scratch;
+  if (st.tier == null || st.tier >= TICKET_SLOTS.length || scratchTiers()[st.tier].lock) st.tier = Math.max(0, scratchTiers().map((x) => !x.lock).lastIndexOf(true));
+  const left = h('div', { class: 'col s-left' }), mid = h('div', { class: 'col s-mid' }), right = h('div', { class: 'col s-right' });
+  root.append(venueHead('긁는 복권', `<span class="regchip">${boardNo()}판</span> <b>${boardName()}</b> · 같은 금액 <b>3개</b>면 당첨 · ${G.week + 1 === boardNextWeek() ? '<b>다음 주 판갈이</b>' : '살 때마다 <b>도장</b>'}`), h('div', { class: 'vbody' }, left, mid, right));
+  const tier = () => scratchTiers()[st.tier];
+  function drawLeft() {
+    left.innerHTML = '';
+    const tiers = scratchTiers(), nextT = tiers.find((x) => x.lock);
+    left.append(h('div', { class: 'stampcard', tip: '<div class="tt-name">단골 도장</div><div class="tt-desc">긁는 복권을 한 장 살 때마다 하나.<br>모이면 더 비싼 복권이 열린다.</div>' }, h('span', null, '단골 도장'), h('b', null, G.scratch.stamps + '개'), nextT ? h('i', null, `${nextT.need}개에 ${nextT.name}`) : h('i', null, '전부 열림')));
+    tiers.forEach((x, i) => {
+      const b = h('button', { class: 'tier hue-' + x.hue + (i === st.tier ? ' on' : '') + (x.lock ? ' lock' : '') }, ico(x.icoB, x.ico), h('div', null, h('div', { class: 'tier-name' }, x.name), h('div', { class: 'tier-price' }, x.lock ? `도장 ${x.lock}개 더` : won(x.price), !x.lock && x.price < x.base ? h('s', null, wonS(x.base)) : null, !x.lock && x.book ? ` · ${x.left}장` : '')));
+      b.onclick = () => { if (BUSY) return; if (x.lock) { SFX.deny(); toast(`${x.name}: 도장 ${x.lock}개가 더 필요하다`); return; } SFX.click(); st.tier = i; drawLeft(); drawRight(); idle(); };
+      left.append(b);
+    });
+  }
+  function drawRight() {
+    right.innerHTML = '';
+    right.append(h('div', { class: 'potbox', tip: `<div class="tt-name">누적 잭팟</div><div class="tt-desc">꽝이 날 때마다 복권 값의 ${Math.round(JACKPOT.feed * 100)}%가 쌓인다.<br><b>잭팟</b> 무늬 셋이 나오면 통째로 받는다.<br>비싼 복권일수록 잘 나온다 · 이 복권 ${pct(jackpotChance(tier()))}</div>` }, h('span', null, '누적 잭팟'), h('b', null, won(G.scratch.pot))));
+    const t = tier(), o = scratchOdds(st.tier), k = (has('scratcher') ? 2 : 1) * (G.scratch.nextGold && !BUSY ? GOLD.mult : 1), rows = o.rows.slice().reverse();
+    if (t.book) {
+      right.append(h('div', { class: 'lbl' }, '이번 묶음에 남은 당첨'), h('div', { class: 'bookleft' }, h('b', null, o.left), `/${o.of}장 남음`),
+        h('div', { class: 'ptable' }, rows.map((r) => h('div', { class: 'prow' + (r.left ? '' : ' gone') }, h('span', null, won(r.mult * t.base * k)), h('span', { class: r.left ? 'plus' : 'dim-t' }, `${r.left}/${r.of}장`)))),
+        h('div', { class: 'pfoot' }, '지금 당첨 확률 ', h('b', null, pct(o.win))),
+        h('div', { class: 'hint' }, '밤마다 다른 손님이 사 간다. 월요일에 새 묶음이 들어온다.'));
+    } else {
+      right.append(h('div', { class: 'lbl' }, '당첨금과 지금 확률'),
+        h('div', { class: 'ptable' }, rows.map((r) => h('div', { class: 'prow' }, h('span', null, won(r.mult * t.base * k)), h('span', { class: 'dim-t' }, pct(r.pn))))),
+        h('div', { class: 'pfoot' }, '당첨 확률 ', h('b', null, pct(o.win))));
+    }
+    if (G.buffs.scanner) right.append(h('div', { class: 'hint hot' }, '스캐너 대기: 꽝이면 사지 않는다'));
+  }
+  const buyBtn = (label) => { const t = tier(); return btn(`${label} · ${won(t.price)}`, 'main', buy, G.stamina < 1 ? '체력 없음' : t.book && t.left <= 0 ? '다 팔림' : G.money < t.price ? '돈 부족' : ''); };
   function idle() {
-    mid.innerHTML = '';
-    mid.append(h('div', { class: 'ticket back hue-' + t.hue }, h('div', { class: 'tk-head' }, t.name), ico('play', t.id, 2), h('div', { class: 'tk-sub' }, '최고 ' + won(1000 * t.base * (has('scratcher') ? 2 : 1)))), h('div', { class: 'row center' }, buyBtn('한 장 산다')));
+    const t = tier(); mid.innerHTML = '';
+    const top = t.table ? t.table[t.table.length - 1][0] : t.book.prizes[0][0];
+    const gold = G.scratch.nextGold;
+    mid.append(h('div', { class: 'ticket back hue-' + t.hue + (gold ? ' gold' : '') }, gold ? h('div', { class: 'gold-tag' }, `황금 복권 · 당첨금 ×${GOLD.mult}`) : null, h('div', { class: 'tk-head' }, (gold ? '황금 ' : '') + t.name), ico(t.icoB, t.ico, 2), h('div', { class: 'tk-sub' }, '최고 ' + won(top * t.base * (has('scratcher') ? 2 : 1) * (gold ? GOLD.mult : 1)))), h('div', { class: 'row center' }, buyBtn(gold ? '황금 복권 산다' : '한 장 산다')));
+    const coin = coinNow(), nextC = COINS.find((c) => !G.scratch.coins.includes(c.id));
+    const cb = h('button', { class: 'coinbtn', tip: `<div class="tt-name">${coin.name}</div><div class="tt-desc">${coin.desc}${nextC ? `<br>다음: ${nextC.name} ${won(nextC.price)}` : ''}</div>` }, h('i', { class: 'coin-dot c-' + coin.id }), h('span', null, coin.name), h('b', null, nextC ? '바꾸기' : '최고'));
+    cb.onclick = () => { if (BUSY) return; SFX.click(); coinShop(() => { drawRight(); idle(); }); };
+    mid.append(cb);
   }
   function buy() {
-    const res = scratchBuy(st.tier); if (!res) return;
+    const t = tier(), res = scratchBuy(st.tier); if (!res) return;
     SFX.buy();
-    if (res.scanned) { st.res = null; toast('스캐너: 꽝이라 사지 않았다'); rerender(); return; }
-    HOLD = res.payout + res.back; hud(); play(res);
+    if (res.scanned) { toast('스캐너: 꽝이라 사지 않았다'); drawLeft(); drawRight(); idle(); hud(); return; }
+    BUSY = true; HOLD = res.payout + res.back; hud(); drawLeft(); drawRight();
+    scratchBoard(mid, t, res, (foot) => {
+      drawLeft(); drawRight();
+      if (res.unlocked) { SFX.bigwin(); toast(`도장 ${G.scratch.stamps}개! 「${res.unlocked}」가 열렸다`); }
+      else if (G.scratch.nextGold) { SFX.coin(); toast('다음 복권이 황금 복권이다! 어느 복권에 쓸지 골라라'); }
+      const d = dblBtn(); if (d) foot.append(d);
+      foot.append(buyBtn(G.scratch.nextGold ? '황금 복권 산다' : '한 장 더'));
+    });
   }
-  function play(res) {
-    BUSY = true; mid.innerHTML = '';
-    const W = 216, H = 132, CW = 72, CH = 44;
-    const cells = res.cells.map((a) => h('div', { class: 'cell' }, wonS(a)));
-    const cv = h('canvas', { width: W, height: H, class: 'foil' });
-    const banner = h('div', { class: 'tk-banner' });
-    const tk = h('div', { class: 'ticket hue-' + t.hue }, h('div', { class: 'tk-head' }, t.name), h('div', { class: 'grid', style: { width: W + 'px', height: H + 'px' } }, cells, cv), banner);
-    const foot = h('div', { class: 'row center' }, (() => { const b = btn('한 번에 긁기', '', () => revealAll()); b.classList.add('always'); return b; })());
-    mid.append(tk, foot);
-    // 은박
-    const c = cv.getContext('2d');
-    c.fillStyle = '#8b9bb4'; c.fillRect(0, 0, W, H);
-    for (let y = 0; y < H; y += 4) for (let x = (y / 4 % 2) * 4; x < W; x += 8) { c.fillStyle = '#c0cbdc'; c.fillRect(x, y, 4, 4); }
-    c.fillStyle = '#5a6988'; for (let i = 1; i < 3; i++) { c.fillRect(i * CW - 1, 0, 2, H); c.fillRect(0, i * CH - 1, W, 2); }
-    c.globalCompositeOperation = 'destination-out';
-    const BS = 4, cols = W / BS, rows = H / BS, done = new Uint8Array(cols * rows), open = Array(9).fill(false);
-    let finished = false, down = false;
-    function openCell(k, quiet) {
-      if (open[k]) return; open[k] = true;
-      c.fillRect((k % 3) * CW, Math.floor(k / 3) * CH, CW, CH); cells[k].classList.add('open');
-      if (!quiet) SFX.reveal();
-      if (open.every(Boolean)) finish();
-    }
-    function scratchAt(x, y) {
-      const R = 11; c.beginPath(); c.arc(x, y, R, 0, 7); c.fill(); SFX.scratch();
-      for (let by = Math.max(0, Math.floor((y - R) / BS)); by <= Math.min(rows - 1, Math.floor((y + R) / BS)); by++)
-        for (let bx = Math.max(0, Math.floor((x - R) / BS)); bx <= Math.min(cols - 1, Math.floor((x + R) / BS)); bx++) {
-          const dx = bx * BS + 2 - x, dy = by * BS + 2 - y; if (dx * dx + dy * dy <= R * R) done[by * cols + bx] = 1;
-        }
-      for (let k = 0; k < 9; k++) {
-        if (open[k]) continue;
-        const x0 = (k % 3) * CW / BS, y0 = Math.floor(k / 3) * CH / BS; let n = 0;
-        for (let yy = 0; yy < CH / BS; yy++) for (let xx = 0; xx < CW / BS; xx++) n += done[(y0 + yy) * cols + x0 + xx];
-        if (n >= (CW / BS) * (CH / BS) * 0.35) openCell(k);
-      }
-    }
-    const pos = (e) => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) / SCALE, (e.clientY - r.top) / SCALE]; };
-    let lx = 0, ly = 0;
-    cv.addEventListener('pointerdown', (e) => { if (finished) return; down = true; cv.setPointerCapture(e.pointerId); [lx, ly] = pos(e); scratchAt(lx, ly); });
-    cv.addEventListener('pointermove', (e) => { if (!down || finished) return; const [x, y] = pos(e), d = Math.hypot(x - lx, y - ly), n = Math.max(1, Math.ceil(d / 4)); for (let i = 1; i <= n; i++) scratchAt(lx + (x - lx) * i / n, ly + (y - ly) * i / n); lx = x; ly = y; });
-    const up = () => { down = false; }; cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
-    async function revealAll() { if (finished) return; for (let k = 0; k < 9; k++) { if (!open[k]) { openCell(k); await wait(70); } } }
-    function finish() {
-      if (finished) return; finished = true; BUSY = false; cv.remove();
-      if (res.win) { cells.forEach((el, k) => { if (res.cells[k] === res.prize) el.classList.add('hit'); }); banner.textContent = '당첨! +' + won(res.payout); banner.className = 'tk-banner win'; celebrate(res.payout, res.price, res.notes); }
-      else { banner.textContent = '꽝' + (res.back ? ` · ${won(res.back)} 환불` : ''); banner.className = 'tk-banner lose'; SFX.lose(); if (res.back) floatText('+' + won(res.back), 'plus'); }
-      settleHold(); hud();
-      foot.innerHTML = '';
-      if (res.notes.length) foot.append(h('div', { class: 'notes' }, res.notes.map((n) => h('span', { class: 'note' }, n))));
-      foot.append(buyBtn('한 장 더'));
-      st.res = null;
-    }
-  }
-  idle();
+  drawLeft(); drawRight(); idle();
+  firstVisit('scratch');
 };
+
+// 긁는 동전 가게
+function coinShop(after) {
+  const body = h('div', { class: 'col coinshop' });
+  const draw = () => {
+    body.innerHTML = ''; const now = coinNow();
+    COINS.forEach((c) => {
+      const own = G.scratch.coins.includes(c.id);
+      body.append(h('div', { class: 'coinrow' + (c.id === now.id ? ' on' : '') }, h('i', { class: 'coin-dot c-' + c.id }), h('div', { class: 'grow' }, h('div', { class: 'tier-name' }, c.name), h('div', { class: 'tier-price' }, c.desc)),
+        own ? h('span', { class: 'dim-t' }, c.id === now.id ? '쓰는 중' : '있음') : btn(won(c.price), 'main', () => { if (buyCoin(c.id)) { SFX.buy(); hud(); draw(); if (after) after(); } }, G.money < c.price ? '돈 부족' : '')));
+    });
+    body.append(h('div', { class: 'hint' }, '가진 것 중 가장 좋은 동전으로 긁는다.'));
+  };
+  draw(); modal(body, { title: '긁는 동전' });
+}
+
+// ───────── 따블 승부 ─────────
+// 방금 딴 돈이 걸려 있으면 단추를 돌려준다(없으면 null)
+function dblBtn() {
+  if (!G.dbl || G.dbl.n >= DOUBLE.max || G.money < G.dbl.amount) return null;
+  const b = btn(`따블 승부 · ${wonS(G.dbl.amount)}원`, 'dblbtn', () => { b.remove(); dblBox(); });
+  b._tip = (`<div class="tt-name">따블 승부</div><div class="tt-desc">방금 딴 돈을 반반에 건다.<br>맞히면 두 배, 틀리면 0원. ${DOUBLE.max}번까지.</div>`);
+  return b;
+}
+function dblBox() {
+  const body = h('div', { class: 'col dbl' }); let lock = false;
+  const w = modal(body, { title: '따블 승부', lock: true });
+  const close = () => { dblSet(0); save(); closeModal(w); hud(); };
+  function ask() {
+    const d = G.dbl; body.innerHTML = '';
+    const cards = [0, 1].map((k) => { const c = h('button', { class: 'dcard' }, '?'); c.onclick = () => flip(k); return c; });
+    body.append(h('p', { class: 'p center', html: `방금 딴 <b>${won(d.amount)}</b>을 건다.<br>맞히면 <b class="plus">${won(d.amount * 2)}</b>, 틀리면 <b class="minus">0원</b>.` }),
+      h('div', { class: 'row center dcards' }, cards), h('div', { class: 'hint center' }, `카드 한 장을 고른다 · 반반 · ${d.n + 1}/${DOUBLE.max}번째`),
+      h('div', { class: 'row center' }, btn('그냥 받는다', '', close)));
+    body._cards = cards;
+  }
+  async function flip(k) {
+    if (lock) return; lock = true;
+    const r = dblPlay(); if (!r) { close(); return; }
+    const cards = body._cards; SFX.tick(); cards[k].classList.add('flip'); await wait(350);
+    cards[k].textContent = r.win ? '×2' : '꽝'; cards[k].classList.add(r.win ? 'hit' : 'miss'); cards[1 - k].textContent = r.win ? '꽝' : '×2'; cards[1 - k].classList.add('other');
+    hud();
+    const foot = body.lastElementChild; foot.innerHTML = '';
+    if (r.win) {
+      SFX.bigwin(); confetti(30); floatText('+' + won(r.stake), 'plus');
+      body.children[2].textContent = r.more ? `두 배! 지금 ${won(r.total)}` : `${DOUBLE.max}번을 다 맞혔다! ${won(r.total)}`; body.children[2].className = 'hint hot center';
+      foot.append(btn(r.more ? `${wonS(r.total)}원 받는다` : '받는다', r.more ? '' : 'main', close));
+      if (r.more) foot.append(btn('한 번 더', 'main', () => { lock = false; ask(); }));
+    } else {
+      SFX.lose(); const sc = $('#screen'); sc.classList.remove('thud'); void sc.offsetWidth; sc.classList.add('thud');
+      body.children[2].textContent = `날렸다. −${won(r.stake)}`; body.children[2].className = 'hint center minus';
+      foot.append(btn('닫는다', 'main', close));
+    }
+  }
+  ask();
+}
+
+// ───────── 문방구 뽑기판 ─────────
+SCREENS.punch = (root) => {
+  const P = G.punch, price = punchPrice();
+  const board = h('div', { class: 'pn-grid' }), foot = h('div', { class: 'row center pn-foot' }), right = h('div', { class: 'col s-right' });
+  root.append(venueHead('문방구 뽑기판', `칸 하나 <b>${won(price)}</b> · 하루 <b>${PUNCH.daily}칸</b> · 체력 안 듦`), h('div', { class: 'vbody' }, h('div', { class: 'col pn-left' }, board, foot), right));
+  const prize = (id) => PUNCH.prizes.find((x) => x.id === id);
+  function drawRight() {
+    right.innerHTML = ''; const L = punchLeft();
+    right.append(h('div', { class: 'lbl' }, '이 판에 남은 상품'), h('div', { class: 'bookleft' }, h('b', null, L.closed), `/${PUNCH.cells}칸 남음`),
+      h('div', { class: 'ptable' }, PUNCH.prizes.map((p) => { const n = L.left[p.id] || 0; return h('div', { class: 'prow' + (n ? '' : ' gone') }, h('span', null, `${p.name} ` + (p.mult ? wonS(p.mult * price) + '원' : p.text)), h('span', { class: n ? 'plus' : 'dim-t' }, `${n}/${p.n}`)); })),
+      h('div', { class: 'pfoot' }, '오늘 ', h('b', null, `${P.today}/${PUNCH.daily}`), '칸'),
+      h('div', { class: 'hint' }, '밤마다 동네 애들이 몇 칸씩 뜯어 간다. 월요일에 새 판이 걸린다.'));
+  }
+  function drawBoard() {
+    board.innerHTML = '';
+    P.cells.forEach((id, i) => {
+      const o = P.open[i], p = prize(id);
+      const c = h('button', { class: 'pn-cell' + (o ? ' open' : '') + (o === 2 ? ' other' : '') + (o === 1 && p ? ' got' : '') }, o === 1 ? (p ? p.name : '꽝') : o === 2 ? '' : String(i + 1));
+      if (!o) c.onclick = () => pull(i, c);
+      board.append(c);
+    });
+  }
+  function drawFoot() { foot.innerHTML = ''; const lock = punchLock(); foot.append(h('span', { class: 'hint' }, lock || '뜯을 칸을 고른다.')); const d = dblBtn(); if (d) foot.append(d); }
+  async function pull(i, cell) {
+    if (BUSY) return;
+    const lock = punchLock(); if (lock) { SFX.deny(); toast(lock); return; }
+    const res = punchPull(i); if (!res) return;
+    BUSY = true; HOLD = res.payout; hud(); SFX.scratch(); cell.classList.add('tear'); await wait(420);
+    drawBoard();
+    if (res.payout) celebrate(res.payout, res.price, res.notes);
+    else if (res.prize) { SFX.win(); splash('win', res.prize.name, 0, res.prize.text); }
+    else mourn('꽝', '');
+    settleHold(); BUSY = false; hud(); drawRight(); drawFoot();
+  }
+  drawBoard(); drawRight(); drawFoot();
+  firstVisit('punch');
+};
+
+// ───────── 야바위 아저씨 ─────────
+function yabawiBox() {
+  const y = G.yabawi; if (!y || y.done) return;
+  const body = h('div', { class: 'col yab' }), say = h('p', { class: 'p center yab-say' }), table = h('div', { class: 'yab-table' }), foot = h('div', { class: 'row center' });
+  body.append(say, table, foot);
+  const w = modal(body, { title: '야바위 아저씨', lock: true });
+  const close = () => { closeModal(w); rerender(); };
+  const cups = [0, 1, 2].map((k) => { const ball = h('i', { class: 'yball' }), cup = h('i', { class: 'ycup' }); const slot = h('button', { class: 'yslot' }, ball, cup); slot._ball = ball; return slot; });
+  table.append(...cups);
+  let stage = 'bet', busy = false;
+  const talk = (t) => { say.innerHTML = t; };
+  function bets() {
+    talk('「자, 돈 놓고 돈 먹기! 공이 든 컵만 맞히면 <b>' + YABAWI.pay + '배</b>야.」');
+    foot.innerHTML = '';
+    yabawiBets().forEach((a) => foot.append(btn(won(a), 'main', () => start(a), G.money < a ? '돈 부족' : '')));
+    foot.append(btn('안 한다', '', () => closeModal(w)));
+    cups.forEach((c) => c.classList.add('up'));
+  }
+  async function start(a) {
+    if (busy || !yabawiStart(a)) return; busy = true; hud(); SFX.buy(); foot.innerHTML = '';
+    talk('「눈 크게 뜨고 봐. 손은 눈보다 빠르니까.」');
+    cups[1]._ball.classList.add('on'); await wait(500);
+    cups.forEach((c) => c.classList.remove('up')); await wait(350); cups[1]._ball.classList.remove('on');
+    const pos = [0, 1, 2];
+    for (let n = 0; n < 7; n++) { const a1 = ri(3); let b1 = ri(3); if (b1 === a1) b1 = (a1 + 1) % 3; [pos[a1], pos[b1]] = [pos[b1], pos[a1]]; cups.forEach((c, k) => { c.style.transform = `translateX(${(pos[k] - k) * 70}px)`; }); SFX.tick(); await wait(170); }
+    cups.forEach((c) => { c.style.transition = 'none'; c.style.transform = ''; void c.offsetWidth; c.style.transition = ''; });
+    talk('「자, 어느 컵?」'); stage = 'pick'; busy = false;
+  }
+  cups.forEach((c, k) => { c.onclick = () => choose(k); });
+  async function choose(k) {
+    if (busy || stage !== 'pick') return; busy = true;
+    const r = yabawiPick(k); if (!r) { busy = false; return; }
+    SFX.click(); cups[k].classList.add('mine');
+    if (r.shown == null) { await wait(300); return final(k); }
+    await wait(400); cups[r.shown].classList.add('up', 'dead'); SFX.reveal();
+    talk('「…학생이 마음에 들어서 하는 말인데, <b>이 컵은 아니야.</b> 바꿀 텐가?」');
+    const other = [0, 1, 2].find((x) => x !== k && x !== r.shown);
+    foot.append(btn('그대로 간다', '', () => final(k)), btn('바꾼다', 'main', () => { cups[k].classList.remove('mine'); cups[other].classList.add('mine'); final(other); }));
+    stage = 'swap'; busy = false;
+  }
+  async function final(k) {
+    if (stage === 'done') return; stage = 'done'; foot.innerHTML = '';
+    const res = yabawiFinal(k); if (!res) { close(); return; }
+    await wait(350); cups[res.ball]._ball.classList.add('on'); cups.forEach((c) => c.classList.add('up')); SFX.reveal(); await wait(300);
+    if (res.win) { talk('「허, 오늘은 내가 졌네. 가져가.」'); celebrate(res.payout, res.amount, res.notes); }
+    else { talk('「아이고 아까워라. 내일 또 와.」'); mourn('빗나감', `−${won(res.amount)}`); }
+    luckFx(); hud();
+    const d = dblBtn(); if (d) foot.append(d);
+    foot.append(btn('돌아간다', 'main', close));
+  }
+  // 하다 만 판(껐다 켠 경우): 고르기부터 잇는다
+  if (y.round && y.round.pick == null) { talk('「자, 어느 컵?」'); stage = 'pick'; }
+  else if (y.round) { stage = 'swap'; final(y.round.pick); }
+  else bets();
+}
+
+// ───────── 주간 빙고 ─────────
+function bingoBox() {
+  const B = G.bingo, inLine = new Set(bingoLines().flat()), unit = round100(baseLimit() * BINGO.line);
+  const hits = B.hit.filter(Boolean).length;
+  modal(h('div', { class: 'col bingo' },
+    h('div', { class: 'bg-grid' }, B.card.map((n, i) => h('i', { class: 'bg-cell' + (B.hit[i] ? ' hit' : '') + (inLine.has(i) ? ' line' : '') + (n === B.last ? ' last' : '') }, n))),
+    h('div', { class: 'col bg-side' },
+      h('div', { class: 'kv' }, h('span', null, '찍은 칸'), h('b', null, `${hits}/${B.card.length}`)),
+      h('div', { class: 'kv' }, h('span', null, '선 줄'), h('b', null, `${B.lines}줄`)),
+      h('div', { class: 'kv' }, h('span', null, '줄마다'), h('b', { class: 'plus' }, '+' + won(unit))),
+      h('div', { class: 'kv' }, h('span', null, '다 채우면'), h('b', { class: 'plus' }, '+' + won(round100(baseLimit() * BINGO.full)))),
+      h('div', { class: 'kv' }, h('span', null, '방금 번호'), h('b', null, B.last || '-')),
+      h('div', { class: 'hint' }, '어디서든 한 판 할 때마다 행운 번호가 하나 나온다. 월요일에 새 판을 받는다.'))), { title: '주간 빙고', wide: true });
+}
 
 // ───────── 파워볼 ─────────
 const PB_SIDE = [['odd', '홀'], ['even', '짝'], ['under', '언더 0~4'], ['over', '오버 5~9']];
 const pbBetName = (b) => (PB_SIDE.find((x) => x[0] === b) || [0, '숫자 ' + b])[1];
 SCREENS.pb = (root) => {
   syncST();
-  const st = ST.pb;
+  const st = ST.pb; if (pbBetLock(st.bet)) st.bet = 'odd';
   const info = () => pbInfo(st.bet, st.amount);
   const slots = Array.from({ length: 5 }, () => h('div', { class: 'ball white' }, '?'));
   const pslot = h('div', { class: 'ball power' }, '?');
   const out = h('div', { class: 'pb-out' });
   const sideBtns = h('div', { class: 'pb-side' }), numBtns = h('div', { class: 'pb-nums' });
   const exp = h('div', { class: 'expect' });
-  const picker = amountPicker(st, () => { drawBets(); drawExp(); });
+  const picker = amountPicker(st, () => { drawBets(); drawExp(); }, () => vLimit('p'), '이 가게 한도');
   const goBtn = h('div', { class: 'row end' });
   function drawBets() {
     sideBtns.innerHTML = ''; numBtns.innerHTML = '';
-    for (const [id, name] of PB_SIDE) { const i = pbInfo(id, st.amount); const b = h('button', { class: 'bet' + (st.bet === id ? ' on' : '') }, h('b', null, name), h('span', null, '×' + i.mult), h('span', { class: 'p' }, pct(i.p))); b.onclick = () => { if (BUSY) return; SFX.click(); st.bet = id; drawBets(); drawExp(); }; sideBtns.append(b); }
-    for (let n = 0; n < 10; n++) { const i = pbInfo(String(n), st.amount); const b = h('button', { class: 'bet num' + (st.bet === String(n) ? ' on' : ''), tip: `<div class="tt-name">숫자 ${n}</div><div class="tt-desc">배당 ×${i.mult}<br>지금 확률 ${pct(i.p)}</div>` }, h('b', null, n), h('span', { class: 'p' }, pct(i.p))); b.onclick = () => { if (BUSY) return; SFX.click(); st.bet = String(n); drawBets(); drawExp(); }; numBtns.append(b); }
+    for (const [id, name] of PB_SIDE) { const i = pbInfo(id, st.amount), lk = pbBetLock(id); const b = h('button', { class: 'bet' + (st.bet === id ? ' on' : '') + (lk ? ' lock' : '') }, h('b', null, name), lk ? h('span', null, `단골 ${lk}등급부터`) : [h('span', null, '×' + i.mult), h('span', { class: 'p' }, pct(i.p))]); b.onclick = () => { if (BUSY) return; if (lk) { SFX.deny(); return; } SFX.click(); st.bet = id; drawBets(); drawExp(); }; sideBtns.append(b); }
+    for (let n = 0; n < 10; n++) { const i = pbInfo(String(n), st.amount), lk = pbBetLock(String(n)); const b = h('button', { class: 'bet num' + (st.bet === String(n) ? ' on' : '') + (lk ? ' lock' : ''), tip: `<div class="tt-name">숫자 ${n}</div><div class="tt-desc">배당 ×${i.mult}<br>지금 확률 ${pct(i.p)}</div>` }, h('b', null, n), h('span', { class: 'p' }, pct(i.p))); b.onclick = () => { if (BUSY) return; if (lk) { SFX.deny(); toast(`숫자 맞히기는 단골 ${lk}등급부터`); return; } SFX.click(); st.bet = String(n); drawBets(); drawExp(); }; numBtns.append(b); }
   }
   function drawExp() {
     const i = info();
@@ -138,14 +354,15 @@ SCREENS.pb = (root) => {
     pslot.classList.add(res.win ? 'hit' : 'miss');
     out.innerHTML = '';
     if (res.win) { out.append(resultBox(res, [[`파워볼 ${res.pb} · 적중!`, 'big'], ['+' + won(res.payout), 'plus']])); celebrate(res.payout, res.amount, res.notes); }
-    else { out.append(resultBox(res, [[`파워볼 ${res.pb} · 빗나감`, 'big'], ['−' + won(res.amount) + (res.back ? ` (환불 ${won(res.back)})` : ''), 'minus']])); SFX.lose(); }
-    settleHold(); BUSY = false; hud(); drawBets(); picker.refresh();
+    else { out.append(resultBox(res, [[`파워볼 ${res.pb} · 빗나감`, 'big'], ['−' + won(res.amount) + (res.back ? ` (환불 ${won(res.back)})` : ''), 'minus']])); mourn('빗나감', `파워볼 ${res.pb}` + (res.back ? ` · 환불 ${won(res.back)}` : '')); }
+    settleHold(); BUSY = false; hud(); { const d = dblBtn(); if (d) out.append(h('div', { class: 'row center' }, d)); } drawBets(); picker.refresh(); const vs = $('.vsub', root); if (vs) vs.innerHTML = regChip('p');
   }
   drawBets(); drawExp();
-  root.append(venueHead('파워볼', '파워볼(빨간 공) 숫자 <b>0~9</b>를 맞힌다 · 확률은 조작이 반영된 지금 값'),
+  root.append(venueHead('파워볼', regChip('p')),
     h('div', { class: 'vbody' },
-      h('div', { class: 'col pb-left' }, h('div', { class: 'lbl' }, '어디에 걸까'), sideBtns, h('div', { class: 'lbl' }, '숫자 하나 (×' + pbInfo('0').mult + ')'), numBtns, has('streak') ? h('div', { class: 'hint hot' }, `연승 팔찌: ${G.pbStreak}연승 · 배당 +${Math.min(1.5, 0.3 * G.pbStreak).toFixed(1)}`) : null, G.buffs.remote ? h('div', { class: 'hint hot' }, '리모컨 대기: 빗나가면 다시 추첨') : null),
+      h('div', { class: 'col pb-left' }, h('div', { class: 'lbl' }, '어디에 걸까'), sideBtns, h('div', { class: 'lbl' }, pbBetLock('0') ? `숫자 하나 — 단골 ${pbBetLock('0')}등급부터` : '숫자 하나 (×' + pbInfo('0').mult + ')'), numBtns, has('streak') ? h('div', { class: 'hint hot' }, `연승 팔찌: ${G.pbStreak}연승 · 배당 +${Math.min(1.5, 0.3 * G.pbStreak).toFixed(1)}`) : null, G.buffs.remote ? h('div', { class: 'hint hot' }, '리모컨 대기: 빗나가면 다시 추첨') : null),
       h('div', { class: 'col pb-right' }, h('div', { class: 'machine' }, h('div', { class: 'balls' }, slots, h('span', { class: 'plus-sign' }, '+'), pslot)), out, exp, picker, goBtn)));
+  firstVisit('pb');
 };
 
 // ───────── 경마 ─────────
@@ -161,7 +378,7 @@ SCREENS.race = (root) => {
   if (!raceOpen()) { root.append(venueHead('경마장', ''), h('div', { class: 'vbody center' }, h('div', { class: 'empty' }, ico('venue', 'horse', 2), h('div', null, '경마장은 금 · 토 · 일에만 연다')))); return; }
   const horses = G.race.horses, tip = has('tipster');
   const list = h('div', { class: 'h-list' }), exp = h('div', { class: 'expect' }), goBtn = h('div', { class: 'row end' });
-  const picker = amountPicker(st, drawExp);
+  const picker = amountPicker(st, drawExp, () => vLimit('h'), '이 가게 한도');
   function drawList() {
     list.innerHTML = '';
     horses.forEach((x, i) => {
@@ -212,14 +429,15 @@ SCREENS.race = (root) => {
     res.order.forEach((hi, rank) => { if (rank < 3) lanes[hi].el.append(h('span', { class: 'place p' + (rank + 1) }, (rank + 1) + '착')); });
     const mineName = res.horses[res.mine].name;
     if (res.win) { out.append(resultBox(res, [[`${res.mine + 1}번 ${mineName} · ${res.place}착 적중!`, 'big'], ['+' + won(res.payout), 'plus']])); celebrate(res.payout, res.amount, res.notes); }
-    else { out.append(resultBox(res, [[`${res.mine + 1}번 ${mineName} · ${res.place}착`, 'big'], [(res.back >= res.amount ? '건 돈 환급' : '−' + won(res.amount) + (res.back ? ` (환불 ${won(res.back)})` : '')), res.back >= res.amount ? '' : 'minus']])); SFX.lose(); }
+    else { out.append(resultBox(res, [[`${res.mine + 1}번 ${mineName} · ${res.place}착`, 'big'], [(res.back >= res.amount ? '건 돈 환급' : '−' + won(res.amount) + (res.back ? ` (환불 ${won(res.back)})` : '')), res.back >= res.amount ? '' : 'minus']])); mourn(`${res.place}착`, res.back >= res.amount ? '건 돈 환급' : (res.back ? `환불 ${won(res.back)}` : '')); }
     settleHold(); BUSY = false; hud();
-    out.append(h('div', { class: 'row end' }, btn('다음 경주', 'main', () => { st.pick = 0; rerender(); })));
+    out.append(h('div', { class: 'row end' }, dblBtn(), btn('다음 경주', 'main', () => { st.pick = 0; rerender(); })));
   }
   drawList(); drawExp();
-  root.append(venueHead('경마장', '1착 말을 맞힌다(단승) · 배당은 인기순이라 <b>컨디션</b>은 반영되지 않는다'),
+  root.append(venueHead('경마장', regChip('h')),
     h('div', { class: 'vbody' }, h('div', { class: 'col h-left' }, h('div', { class: 'lbl' }, '오늘의 경주'), list),
       h('div', { class: 'col h-right' }, G.buffs.syringe ? h('div', { class: 'hint hot' }, '도핑 주사 대기: 내 말 3배') : null, exp, picker, goBtn)));
+  firstVisit('race');
 };
 
 // ───────── 로또 ─────────
@@ -230,7 +448,7 @@ SCREENS.lotto = (root) => {
   const st = ST.lotto, L = G.lotto, max = lottoMaxLines();
   st.nums = st.nums.filter((n) => n <= L.pool);
   const grid = h('div', { class: 'lgrid' }), goBtn = h('div', { class: 'row end' }), cnt = h('div', { class: 'lbl' });
-  const picker = amountPicker(st, drawBuy);
+  const picker = amountPicker(st, drawBuy, () => vLimit('l'), '이 가게 한도');
   function drawGrid() {
     grid.innerHTML = ''; cnt.textContent = `번호 6개 고르기 (${st.nums.length}/6)`;
     for (let n = 1; n <= L.pool; n++) {
@@ -248,10 +466,11 @@ SCREENS.lotto = (root) => {
   drawGrid(); drawBuy();
   const lines = h('div', { class: 'lines' }, L.lines.length ? L.lines.map((l, i) => h('div', { class: 'line' }, h('b', null, LINE_NAMES[i]), lottoBalls(l.nums, null, L.known), h('span', { class: 'dim-t' }, wonS(l.cost)))) : h('div', { class: 'empty-line' }, '아직 산 로또가 없다'));
   const prize = h('div', { class: 'ptable two' }, [3, 4, 5, 6].map((m) => h('div', { class: 'prow', tip: `<div class="tt-name">${m}개 일치</div><div class="tt-desc">줄 값의 ${LOTTO_PRIZE[m].toLocaleString('ko-KR')}배<br>조작 없는 확률 ${pct(lottoBaseOdds(m))}</div>` }, h('span', null, m + '개'), h('span', null, '×' + LOTTO_PRIZE[m].toLocaleString('ko-KR')))));
-  root.append(venueHead('로또 6/' + L.pool, `<b>토요일 밤</b> 추첨 · 공 ${L.pool}개 중 ${lottoDrawCount()}개가 나온다`),
+  root.append(venueHead('로또 6/' + L.pool, `<b>토 밤</b> 추첨 · ` + regChip('l')),
     h('div', { class: 'vbody' },
       h('div', { class: 'col l-left' }, cnt, grid, h('div', { class: 'row' }, btn('자동', '', auto), btn('지우기', '', () => { st.nums = []; drawGrid(); drawBuy(); })), L.known.length ? h('div', { class: 'hint hot' }, '알아낸 당첨 번호: ' + L.known.join(', ')) : null),
       h('div', { class: 'col l-right' }, h('div', { class: 'lbl' }, `이번 주 내 로또 (${L.lines.length}/${max}줄)`), lines, h('div', { class: 'lbl' }, '당첨금 (줄 값의 배수)'), prize, picker, goBtn)));
+  firstVisit('lotto');
 };
 
 // ───────── 연금복권 ─────────
@@ -260,7 +479,7 @@ SCREENS.pension = (root) => {
   const st = ST.pension, P = G.pension;
   if (P.known != null) st.d[3] = P.known;
   const dials = h('div', { class: 'dials' }), goBtn = h('div', { class: 'row end' });
-  const picker = amountPicker(st, drawBuy);
+  const picker = amountPicker(st, drawBuy, () => vLimit('n'), '이 가게 한도');
   function drawDials() {
     dials.innerHTML = '';
     st.d.forEach((v, j) => {
@@ -273,21 +492,22 @@ SCREENS.pension = (root) => {
   }
   function drawBuy() {
     goBtn.innerHTML = '';
-    const off = !pensionOpen() ? '이번 주 추첨 끝남' : P.tickets.length >= PENSION_TICKETS ? `이번 주 ${PENSION_TICKETS}장 다 삼` : G.stamina < 1 ? '체력 없음' : st.amount < 100 ? '돈 부족' : '';
+    const off = !pensionOpen() ? '이번 주 추첨 끝남' : P.tickets.length >= pensionMax() ? `이번 주 ${pensionMax()}장 다 삼` : G.stamina < 1 ? '체력 없음' : st.amount < 100 ? '돈 부족' : '';
     goBtn.append(btn(`이 번호로 산다 · ${won(st.amount)}`, 'main', () => { if (pensionBuy(st.d, st.amount)) { SFX.buy(); floatText('−' + won(st.amount), 'minus'); rerender(); } }, off));
   }
   drawDials(); drawBuy();
   const eb = has('earlybird') ? 1.5 : 1;
   const rows = [['끝 1자리', '건 돈 그대로'], ['끝 2자리', '건 돈 ×10'], ['끝 3자리', `매일 건 돈 ×${2 * eb} 연금`], ['4자리 모두', `매일 건 돈 ×${20 * eb} 연금`]];
-  root.append(venueHead('연금복권', '<b>목요일 밤</b> 추첨 · 끝자리부터 이어서 맞은 자리 수로 당첨'),
+  root.append(venueHead('연금복권', '<b>목 밤</b> 추첨 · ' + regChip('n')),
     h('div', { class: 'vbody' },
       h('div', { class: 'col n-left' }, h('div', { class: 'lbl' }, '번호 네 자리'), h('div', { class: 'pticket' }, dials), h('div', { class: 'row center' }, btn('아무 번호', '', () => { st.d = st.d.map((v, j) => (j === 3 && P.known != null ? v : ri(10))); drawDials(); })),
         P.known != null ? h('div', { class: 'hint hot' }, '끝자리 쪽지: 이번 주 끝자리는 ' + P.known) : null,
         h('div', { class: 'hint' }, `자리마다 내 ${P.tickets.length ? '첫 번째 복권' : '번호'}와 같을 확률 ${pct(pensionMatchP())}`)),
-      h('div', { class: 'col n-right' }, h('div', { class: 'lbl' }, `이번 주 내 연금복권 (${P.tickets.length}/${PENSION_TICKETS}장)`),
+      h('div', { class: 'col n-right' }, h('div', { class: 'lbl' }, `이번 주 내 연금복권 (${P.tickets.length}/${pensionMax()}장)`),
         h('div', { class: 'lines' }, P.tickets.length ? P.tickets.map((t) => h('div', { class: 'line' }, h('span', { class: 'pdigits' }, t.d.map((x) => h('i', null, x))), h('span', { class: 'dim-t' }, wonS(t.cost)))) : h('div', { class: 'empty-line' }, '아직 산 연금복권이 없다')),
         h('div', { class: 'lbl' }, '당첨'), h('div', { class: 'ptable' }, rows.map(([a, b]) => h('div', { class: 'prow' }, h('span', null, a), h('span', null, b)))),
         P.daily > 0 ? h('div', { class: 'hint hot' }, '받는 연금: 매일 ' + won(P.daily)) : null, picker, goBtn)));
+  firstVisit('pension');
 };
 
 // ───────── 거래소 ─────────
@@ -309,13 +529,15 @@ const pctS = (r) => (r >= 0 ? '+' : '') + (r * 100).toFixed(1) + '%';
 const priceS = (p) => (p >= 1000 ? Math.round(p).toLocaleString('ko-KR') : p.toFixed(p >= 100 ? 0 : 1));
 SCREENS.market = (root) => {
   syncST();
-  const st = ST.market, hints = marketHints();
+  const st = ST.market, hints = marketHints(); if (assetLock(st.pick)) st.pick = 'a_index';
   const list = h('div', { class: 'm-list' }), side = h('div', { class: 'col m-right' });
   const picker = amountPicker(st, drawSide, marketCap, '포지션 한도');
   function drawList() {
     list.innerHTML = '';
     for (const a of ASSETS) {
       const m = G.market.a[a.id], n = m.hist.length, chg = n > 1 ? m.hist[n - 1] / m.hist[n - 2] - 1 : 0, p = G.market.pos[a.id], hint = hints[a.id];
+      const lk = assetLock(a.id);
+      if (lk) { const b0 = h('button', { class: 'm-row lock' }, ico('market', a.id), h('div', { class: 'm-name' }, h('b', null, a.name), h('span', null, `단골 ${lk}등급부터 거래할 수 있다`))); b0.onclick = () => SFX.deny(); list.append(b0); continue; }
       const b = h('button', { class: 'm-row' + (st.pick === a.id ? ' on' : '') }, ico('market', a.id),
         h('div', { class: 'm-name' }, h('b', null, a.name), h('span', null, a.kind + ' · 하루 ±' + Math.round(a.vol * 100 * (has('leverage') ? 2 : 1)) + '%' + (a.pump ? ' · 가끔 떡상/떡락' : ''))),
         spark(m.hist, 56, 22),
@@ -342,23 +564,56 @@ SCREENS.market = (root) => {
     }
   }
   drawList(); drawSide();
-  root.append(venueHead('거래소', '포지션은 <b>밤마다</b> 값이 움직인다 · 종목마다 하나씩 · 일요일 밤 자동 정리'),
+  root.append(venueHead('거래소', regChip('m').replace('한 번에', '포지션 하나에').replace(won(vLimit('m')), won(marketCap()))),
     h('div', { class: 'vbody' }, h('div', { class: 'col m-left' }, h('div', { class: 'm-head' }, h('span', null, '종목'), h('span', null, '2주 흐름 · 지금 값'), h('span', null, '내 포지션')), list), side));
+  firstVisit('market');
 };
 
-// ───────── 내 방 ─────────
-SCREENS.room = (root) => {
-  const scene = h('div', { class: 'room-scene' }, h('div', { class: 'room-wall' }), h('div', { class: 'room-win' }), h('div', { class: 'room-floor' }));
-  for (const it of ROOM.slice().sort((a, b) => a.pos[1] - b.pos[1])) if (G.room.includes(it.id)) scene.append(h('div', { class: 'room-it', style: { left: it.pos[0] + 'px', top: it.pos[1] + 'px' }, tip: `<div class="tt-name">${it.name}</div><div class="tt-desc">${it.desc}</div>` }, ico('room', it.id, 2)));
-  if (!G.room.length) scene.append(h('div', { class: 'room-empty' }, '텅 빈 반지하. 가구를 들이면 능력치가 붙는다.'));
-  const list = h('div', { class: 'room-list' }, ROOM.map((it) => {
-    const own = G.room.includes(it.id);
-    return h('div', { class: 'room-row' + (own ? ' own' : '') }, ico('room', it.id), h('div', { class: 'm-name' }, h('b', null, it.name), h('span', { class: 'plus' }, it.desc)),
-      own ? h('span', { class: 'room-own' }, '들임') : btn(won(it.price), 'main', () => { if (buyRoom(it.id)) { SFX.buy(); floatText('−' + won(it.price), 'minus'); rerender(); } }, G.money < it.price ? `${wonS(it.price)}원 · 돈 부족` : ''));
-  }));
-  const stats = [['행운', '+' + roomStat('luck') + '%'], ['하루 체력', maxStamina()], ['유물 칸', relicSlots()], ['치트 칸', cheatSlots()], ['1회 한도', '+' + roomStat('limit') + '%'], ['당첨금', '+' + roomStat('payout') + '%']];
-  root.append(venueHead('내 방', '가구는 <b>능력치</b>가 붙고 이번 판이 끝날 때까지 간다 · 값은 주차가 올라도 그대로'),
-    h('div', { class: 'vbody' }, h('div', { class: 'col room-left' }, scene, h('div', { class: 'room-stats' }, stats.map(([a, b]) => h('div', { class: 'kv' }, h('span', null, a), h('b', null, b))))), h('div', { class: 'col room-right' }, h('div', { class: 'lbl' }, `가구 ${G.room.length}/${ROOM.length}`), list)));
+// ───────── 내 방(그림) · 살림 ─────────
+// 방 그림: 바탕(집 단계) + 들인 가구 + 주인공. 가구 자리는 324×190 기준 값을 360×240으로 늘려 쓴다
+function roomScene(onItem) {
+  const hs = HOUSES[G.house];
+  const scene = h('div', { class: 'room-scene house-' + G.house });
+  const plate = h('img', { class: 'room-plate', src: `assets/plate/${hs.id}/${hs.id}.png`, width: 360, height: 240, draggable: 'false', alt: '' });
+  plate.onerror = () => { plate.remove(); scene.classList.add('noplate'); };
+  scene.append(plate, h('div', { class: 'room-wall' }), h('div', { class: 'room-win' }), h('div', { class: 'room-floor' }));
+  for (const it of ROOM.slice().sort((a, b) => a.pos[1] - b.pos[1])) if (G.room.includes(it.id)) {
+    const el = h('div', { class: 'room-it' + (onItem && it.opens ? ' act' : ''), style: { left: Math.round(it.pos[0] * 1.11) + 'px', top: Math.round(it.pos[1] * 1.26) + 'px' }, tip: `<div class="tt-name">${it.name}</div><div class="tt-desc">${it.desc}${onItem && it.opens ? '<br>누르면 ' + VENUES[it.opens].name + '로' : ''}</div>` }, ico('room', it.id, 2));
+    if (onItem && it.opens) el.onclick = () => onItem(it);
+    scene.append(el);
+  }
+  const fit = OUTFITS[outfitLevel()];
+  scene.append(h('div', { class: 'room-hero', tip: `<div class="tt-name">나</div><div class="tt-desc">${HOUSES[G.house].name}에 산다.</div>` }, spr('avatar', 'hero-' + G.hero, fit, 128, 128, () => h('span', { class: 'hero-ph' }, G.hero === 'f' ? '여' : '남'))));
+  // 차는 방 안에 두지 않는다(가구와 겹친다) — 내 방 오른쪽 단추에 그림으로 보인다
+  return scene;
+}
+const LIFE_TABS = [['furn', '가구'], ['wear', '옷장'], ['car', '차'], ['move', '이사']];
+SCREENS.life = (root, tab) => {
+  tab = tab || 'furn';
+  const row = (icon, name, desc, right, cls) => h('div', { class: 'room-row ' + (cls || '') }, icon, h('div', { class: 'm-name' }, h('b', null, name), h('span', { class: 'plus' }, desc)), right);
+  const buy = (price, fn, label) => btn(label || won(price), 'main', () => { if (fn()) { SFX.buy(); floatText('−' + won(price), 'minus'); rerender(); } }, G.money < price ? `${wonS(price)}원 · 돈 부족` : '');
+  const tag = (t) => h('span', { class: 'room-own' }, t);
+  let rows = [], title = '';
+  if (tab === 'furn') {
+    title = `가구 ${G.room.length}/${ROOM.length}`;
+    rows = ROOM.slice().sort((a, b) => a.tier - b.tier || a.price - b.price).map((it) => {
+      const own = G.room.includes(it.id), locked = it.tier > G.house;
+      return row(ico('room', it.id), it.name, it.desc, own ? tag('들임') : locked ? tag(HOUSES[it.tier].name + '부터') : btn(won(it.price), 'main', () => { if (buyRoom(it.id)) { SFX.buy(); floatText('−' + won(it.price), 'minus'); rerender(); if (it.opens) { SFX.bigwin(); const w = modal(h('div', null, h('p', { class: 'p', html: `<b>${VENUES[it.opens].name}</b>가 열렸다. ${VENUES[it.opens].new}<br>방에 놓인 컴퓨터를 누르면 들어간다.` }), h('div', { class: 'row end' }, btn('알겠다', 'main', () => closeModal(w)))), { title: '새로 열린 곳' }); } } }, G.money < it.price ? `${wonS(it.price)}원 · 돈 부족` : ''), own ? 'own' : locked ? 'lock' : '');
+    });
+  } else if (tab === 'wear') {
+    title = `옷 · 장신구 ${G.fashion.length}/${FASHION.length}`;
+    rows = FASHION.map((it) => { const own = G.fashion.includes(it.id); return row(ico('fashion', it.id), it.name, it.desc, own ? tag(it.kind === 'outfit' && it.lv === outfitLevel() ? '입는 중' : '가짐') : buy(it.price, () => buyFashion(it.id)), own ? 'own' : ''); });
+  } else if (tab === 'car') {
+    title = G.car ? `타는 차: ${CARS[carIndex()].name}` : '차가 없다';
+    rows = CARS.map((it, i) => { const ci = carIndex(); return row(spr('sprites', 'cars', it.id, 32, 32, () => ico('life', 'carkey', 1)), it.name, it.desc, i === ci ? tag('타는 중') : i < ci ? tag('지난 차') : buy(it.price, () => buyCar(it.id)), i === ci ? 'own' : i < ci ? 'lock' : ''); });
+  } else {
+    title = `지금 집: ${HOUSES[G.house].name}`;
+    rows = HOUSES.map((it, i) => row(ico('life', 'house', 1), it.name, it.desc, i === G.house ? tag('사는 중') : i < G.house ? tag('떠난 집') : i === G.house + 1 ? buy(it.price, () => { const ok = buyHouse(); if (ok) { SFX.bigwin(); confetti(30); toast(`${it.name}으로 이사했다`); } return ok; }, `이사 · ${won(it.price)}`) : tag('차례로'), i === G.house ? 'own' : i < G.house ? 'lock' : ''));
+  }
+  root.append(h('div', { class: 'vhead' }, btn('← 방으로', '', () => { SFX.back(); go('hub'); }), h('div', { class: 'vtitle' }, '살림'),
+      h('div', { class: 'tabs' }, LIFE_TABS.map(([id, name]) => { const b = h('button', { class: 'tab' + (id === tab ? ' on' : '') }, name); b.onclick = () => { SFX.click(); go('life', id); }; return b; }))),
+    h('div', { class: 'vbody' }, h('div', { class: 'col room-left' }, roomScene()), h('div', { class: 'col room-right' }, h('div', { class: 'lbl' }, title), h('div', { class: 'room-list' }, rows))));
+  firstVisit('room');
 };
 
 // ───────── 사채 ─────────

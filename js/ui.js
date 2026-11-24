@@ -83,6 +83,28 @@ function confetti(n) {
   }
 }
 
+// ── 결과 연출(화면 가운데) ──
+// 건 돈 대비 몇 배를 받았나로 단계를 나눈다
+const WIN_TIERS = [[30, 'mega', '초대박!!'], [10, 'big', '대박!'], [3, 'mid', '중박!'], [0, 'win', '당첨!']];
+function winTier(payout, stake) { const r = stake > 0 ? payout / stake : 1; return WIN_TIERS.find((t) => r >= t[0]); }
+const SPLASH_MS = { lose: 750, win: 1150, mid: 1600, big: 2400, mega: 4200 };
+// kind: lose · win · mid · big · mega. amount > 0 이면 숫자가 올라간다
+function splash(kind, title, amount, sub) {
+  const fx = $('#fx'), dur = SPLASH_MS[kind] * (META.opt.fast ? 0.6 : 1);
+  fx.querySelectorAll('.splash').forEach((x) => x.remove());
+  const amt = h('div', { class: 'sp-amt' }, amount ? '+' + won(0) : '');
+  const el = h('div', { class: 'splash k-' + kind, style: { animationDuration: dur + 'ms' } },
+    kind === 'mega' ? h('div', { class: 'sp-prism' }) : null, kind === 'big' || kind === 'mega' ? h('div', { class: 'sp-rays' }) : null, kind !== 'lose' && kind !== 'win' ? h('div', { class: 'sp-flash' }) : null,
+    h('div', { class: 'sp-box' }, h('div', { class: 'sp-title', 'data-t': title }, title), amount ? amt : null, sub ? h('div', { class: 'sp-sub', html: sub }) : null));
+  fx.append(el);
+  if (amount) { const t0 = performance.now(), run = dur * (kind === 'mega' ? 0.55 : 0.45); const step = (t) => { const k = Math.min(1, (t - t0) / run); amt.textContent = '+' + won(Math.round(amount * (1 - Math.pow(1 - k, 3)))); if (k < 1 && el.isConnected) requestAnimationFrame(step); }; requestAnimationFrame(step); }
+  const n = { mid: 14, big: 30, mega: 60 }[kind] || 0;
+  for (let i = 0; i < n; i++) { const a = Math.random() * Math.PI * 2, d = 60 + Math.random() * (kind === 'mega' ? 260 : 170); const c = h('i', { class: 'sp-coin', style: { '--dx': Math.round(Math.cos(a) * d) + 'px', '--dy': Math.round(Math.sin(a) * d * 0.7 - 30) + 'px', animationDelay: Math.round(Math.random() * (kind === 'mega' ? 900 : 250)) + 'ms' } }); el.append(c); }
+  if (kind === 'big' || kind === 'mega') { const sc = $('#screen'); sc.classList.remove('shake', 'shake-l'); void sc.offsetWidth; sc.classList.add(kind === 'mega' ? 'shake-l' : 'shake'); setTimeout(() => sc.classList.remove('shake', 'shake-l'), 900); }
+  if (kind === 'lose') { const sc = $('#screen'); sc.classList.remove('thud'); void sc.offsetWidth; sc.classList.add('thud'); setTimeout(() => sc.classList.remove('thud'), 300); }
+  return new Promise((r) => setTimeout(() => { el.remove(); r(); }, dur));
+}
+
 // ── 창 ──
 // opts: { title, wide, lock(골라야 닫힘), onClose }
 function modal(body, opts) {
@@ -145,7 +167,7 @@ function refreshTarget() {
 const DAY_MARK = { 3: ['mk-n', '목요일 밤: 연금복권 추첨'], 5: ['mk-l', '토요일 밤: 로또 추첨'], 6: ['mk-d', '일요일 밤: 목표 금액 상환'] };
 function hud() {
   const top = $('#top'), bot = $('#bottom');
-  if (!G || ['title', 'night', 'over', 'won'].includes(SCREEN)) { top.style.display = bot.style.display = 'none'; return; }
+  if (!G || ['title', 'pick', 'intro', 'night', 'over', 'won'].includes(SCREEN)) { top.style.display = bot.style.display = 'none'; return; }
   top.style.display = bot.style.display = 'flex';
   top.innerHTML = ''; bot.innerHTML = '';
   const days = h('div', { class: 'days' }, DAYS.map((d, i) => h('span', { class: 'day' + (i === G.day ? ' now' : i < G.day ? ' past' : '') + (i >= 4 ? ' race' : ''), tip: `<div class="tt-name">${d}요일</div><div class="tt-desc">${[DAY_MARK[i] ? DAY_MARK[i][1] : '', i >= 4 ? '경마장 여는 날' : ''].filter(Boolean).join('<br>') || '추첨 없는 날'}</div>` }, d, DAY_MARK[i] && h('i', { class: 'mk ' + DAY_MARK[i][0] }))));
@@ -174,6 +196,8 @@ function hud() {
     cheats.append(s);
   }
   const buffs = h('div', { class: 'buffs' });
+  $('#stage').classList.toggle('fever', G.fever > 0);
+  if (G.fever > 0) buffs.append(h('span', { class: 'buff fever', tip: `<div class="tt-name">피버 타임</div><div class="tt-desc">${FEVER.need}번 연달아 당첨되면 켜진다.<br>남은 ${G.fever}판 동안 당첨금 <b>×${FEVER.mult}</b>, 당첨 확률 <b>+${Math.round(FEVER.luck * 100)}%</b></div>` }, `피버 ×${FEVER.mult} · ${G.fever}판`));
   if (G.jackpotDay) buffs.append(h('span', { class: 'buff', tip: relicTip('siren') }, '잭팟 사이렌 ×2'));
   if (has('fever') && G.streak > 0) buffs.append(h('span', { class: 'buff pen', tip: relicTip('fever') }, `${G.streak}연승 +${Math.min(100, G.streak * 10)}%`));
   if (has('snowball') && G.snow > 0) buffs.append(h('span', { class: 'buff pen', tip: relicTip('snowball') }, `눈덩이 +${G.snow * 15}%`));
@@ -184,14 +208,25 @@ function hud() {
   const hubLeft = SCREEN === 'hub' && $('#screen .hub-left');
   if (buffs.childNodes.length) (hubLeft || $('#ctx')).append(buffs);
   if (typeof CTX === 'function') { const c = CTX(); if (c) $('#ctx').append(c); }
+  if (!BUSY) luckFx();
+}
+// 띠 알림(화면 위쪽) — 오늘의 도전 달성 · 피버 시작
+function strip(kind, title, sub, delay) {
+  setTimeout(() => { const el = h('div', { class: 'strip ' + kind }, h('b', null, title), h('span', null, sub)); $('#fx').append(el); if (kind === 'fever') SFX.horn(); else if (kind === 'num') SFX.tick(); else SFX.coin(); setTimeout(() => el.remove(), kind === 'num' ? 1500 : 2400); }, delay || 0);
+}
+function luckFx() {
+  if (!G) return; let d = 500;
+  if (G.missionJust) { G.missionJust = false; strip('mission', '오늘의 도전 달성', `${G.mission.text} · +${won(G.mission.reward)}`, d); d += 1500; }
+  if (G.bingoJust) { const b = G.bingoJust; G.bingoJust = null; if (b.pay) { strip('bingo', b.full ? '빙고판을 다 채웠다!' : `빙고 ${b.lines}줄!`, `행운 번호 ${b.num} · +${won(b.pay)}`, d); d += 1500; } else strip('num', '행운 번호 ' + b.num, b.dup ? '이미 찍은 칸' : '빙고판에 찍었다', 200); }
+  if (G.feverStart) { G.feverStart = false; strip('fever', '피버 타임!', `다음 ${FEVER.plays}판 당첨금 ×${FEVER.mult} · 당첨 확률 +${Math.round(FEVER.luck * 100)}%`, d); }
 }
 let CTX = null;      // 아랫줄 오른쪽 단추(화면마다)
 let SCREEN = 'title';
 
 function relicPopup(id) {
-  const d = relicDef(id), canSell = ['hub', 'shop', 'room', 'market'].includes(SCREEN);
+  const d = relicDef(id), canSell = ['hub', 'street', 'shop', 'life', 'market'].includes(SCREEN);
   const w = modal(h('div', { class: 'item-pop' }, h('div', { class: 'item-head' }, relicIco(id, 2), h('div', null, h('div', { class: 'tt-sub', html: `<span class="rar rar-${d.rar}">${RARITY[d.rar].ko}</span> ${TAGS[d.tag]} 유물` }), h('div', { class: 'p', html: d.desc }))),
-    h('div', { class: 'row end' }, btn('닫기', '', () => closeModal(w)), btn(`판다 +${won(relicSell(id))}`, 'danger', () => { closeModal(w); const p = sellRelic(id); SFX.coin(); floatText('+' + won(p), 'plus'); rerender(); }, canSell ? '' : '거리 · 암시장에서 팔 수 있음'))), { title: d.name });
+    h('div', { class: 'row end' }, btn('닫기', '', () => closeModal(w)), btn(`판다 +${won(relicSell(id))}`, 'danger', () => { closeModal(w); const p = sellRelic(id); SFX.coin(); floatText('+' + won(p), 'plus'); rerender(); }, canSell ? '' : '방 · 거리 · 암시장에서 팔 수 있음'))), { title: d.name });
 }
 function cheatPopup(i) {
   const id = G.cheats[i], d = cheatDef(id), block = cheatBlock(id);
@@ -209,4 +244,28 @@ function go(name, arg) {
   rerender = () => go(name, arg);
   SCREENS[name](s, arg);
   hud();
+  BGM.play(name === 'title' ? 'title' : name === 'over' ? 'over' : name === 'won' ? 'won' : 'day', G ? G.day : 0);
+}
+// 처음 들어간 곳의 안내(한 번만). 설정에서 다시 켤 수 있다
+function firstVisit(id) {
+  const v = VENUES[id]; if (!v || !v.tip.length || META.tips[id]) return;
+  META.tips[id] = 1; saveMeta();
+  const w = modal(h('div', null, v.tip.map((t) => h('p', { class: 'p', html: t })), h('div', { class: 'row end' }, btn('알겠다', 'main', () => closeModal(w)))), { title: v.name + ' — 처음 왔다' });
+}
+// 길잡이 풍선: 대상 요소 옆에 붙는다
+function coach(target, html, onSkip) {
+  $('#screen').querySelectorAll('.coach').forEach((x) => x.remove());
+  document.querySelectorAll('.coach-hi').forEach((x) => x.classList.remove('coach-hi'));
+  if (!target) return;
+  target.classList.add('coach-hi');
+  const c = h('div', { class: 'coach' }, h('div', { class: 'coach-t', html }), (() => { const b = h('button', { class: 'coach-x' }, '길잡이 끄기'); b.onclick = (e) => { e.stopPropagation(); SFX.back(); onSkip(); }; return b; })());
+  $('#screen').append(c);
+  requestAnimationFrame(() => {
+    const sr = $('#screen').getBoundingClientRect(), r = target.getBoundingClientRect();
+    const x = (r.left - sr.left) / SCALE, y = (r.top - sr.top) / SCALE, w = r.width / SCALE, hh = r.height / SCALE, cw = c.offsetWidth, ch = c.offsetHeight;
+    const below = y + hh + ch + 6 < 290 - 4;
+    c.style.left = Math.round(Math.max(4, Math.min(640 - cw - 4, x + w / 2 - cw / 2))) + 'px';
+    c.style.top = Math.round(below ? y + hh + 5 : Math.max(2, y - ch - 5)) + 'px';
+    c.classList.add(below ? 'below' : 'above');
+  });
 }
