@@ -2,7 +2,7 @@
 // 럭키 위크 — 승률 측정(규칙만 돌리는 자동 플레이). 사용: node tools/sim.js [판수=2000]
 // 봇: 기대값이 가장 높은 복권에 건다. 기대값이 음수면 목표를 못 채울 때만 건다. 유물은 돈의 절반 이하면 산다.
 const fs = require('fs'), path = require('path'), vm = require('vm');
-const src = ['flow.js', 'data.js', 'core.js'].map((f) => fs.readFileSync(path.join(__dirname, '..', 'js', f), 'utf8')).join('\n') + '\n;globalThis.__api = { newRun, endDay, takeReward, get G() { return G; }, has, target, limit, baseLimit, scratchTiers, scratchOdds, scratchEV, scratchBuy, introSkip, setHero, vLimit, pbBetLock, assetLock, pensionMax, buyFashion, buyCar, FASHION, CARS, carIndex, omikujiDraw, omikujiCost, relicSlots, cheatSlots, canWork, venueLock, buyHouse, HOUSES, borrow, loanLeft, buyRoom, ROOM, weekTarget, marketOpen, marketHints, marketCap, ASSETS, stuck, pbInfo, pbPlay, raceOpen, raceWinP, racePlay, lottoOpen, lottoBuy, lottoMaxLines, pensionOpen, pensionBuy, pensionMatchP, work, workCost, workWage, relicPrice, cheatPrice, buyRelic, buyCheat, useCheat, cheatBlock, relicDef, PB_SIDE: ["odd","even","under","over"], FINAL_WEEK, CHAPTERS, ESTATE, buyEstate, estatePrice, estateOwn, baseTarget, weekK, isBoss, HORSE_TAKEOUT, LOTTO_PRIZE, lottoBaseOdds, PENSION_TICKETS };';
+const src = ['flow.js', 'data.js', 'core.js'].map((f) => fs.readFileSync(path.join(__dirname, '..', 'js', f), 'utf8')).join('\n') + '\n;globalThis.__api = { newRun, endDay, takeReward, get G() { return G; }, has, target, limit, baseLimit, scratchTiers, scratchOdds, scratchEV, scratchBuy, introSkip, setHero, vLimit, pbBetLock, assetLock, pensionMax, buyFashion, buyCar, FASHION, CARS, carIndex, omikujiDraw, omikujiCost, relicSlots, cheatSlots, canWork, venueLock, buyHouse, HOUSES, borrow, loanLeft, buyRoom, ROOM, weekTarget, marketOpen, marketHints, marketCap, ASSETS, stuck, pbInfo, pbPlay, raceOpen, raceWinP, racePlay, lottoOpen, lottoBuy, lottoMaxLines, pensionOpen, pensionBuy, pensionMatchP, work, workCost, workWage, relicPrice, cheatPrice, buyRelic, buyCheat, useCheat, cheatBlock, relicDef, PB_SIDE: ["odd","even","under","over"], FINAL_WEEK, CHAPTERS, packDef, packPrice, packOpen, packTake, packSkip, workForItem, cvsBuy, cvsOpen, ESTATE, buyEstate, estatePrice, estateOwn, baseTarget, weekK, isBoss, HORSE_TAKEOUT, LOTTO_PRIZE, lottoBaseOdds, PENSION_TICKETS };';
 vm.runInThisContext(src);
 const A = globalThis.__api;
 const N = Number(process.argv.find((a, i) => i >= 2 && /^\d+$/.test(a)) || 2000);
@@ -43,11 +43,23 @@ function options() {
   }
   return out.sort((a, b) => b.r - a.r);
 }
+// 알바: 치트 칸이 비었으면 편의점에서 일당 대신 물건을 받는다(초반 두 주)
+const doWork = () => (A.cvsOpen() && A.G.week <= 2 && A.G.cheats.length < A.cheatSlots() && A.G.cvs && A.G.cvs.offer[0] && A.workForItem(0)) || A.work();
 function day() {
   const G = A.G;
+  if (process.argv.includes('--workonly')) { while (A.canWork()) A.work(); return; }   // 노동만 해서 넘길 수 있는지 보는 봇
   // 암시장: 유물부터
-  G.shop.relics.forEach((id, i) => { if (id && G.relics.length < A.relicSlots() && A.relicPrice(id) <= G.money * 0.5 && G.money - A.relicPrice(id) + (6 - G.day) * A.workWage() * 0.6 >= A.target() * (G.week > 1 ? 0.5 : 1)) A.buyRelic(i); });
-  G.shop.cheats.forEach((id, i) => { if (id && G.cheats.length < A.cheatSlots() && A.cheatPrice(id) <= G.money * 0.12) A.buyCheat(i); });
+  // 암시장: 팩(암표로 산다). 유물 칸이 비었으면 유물 팩부터, 그다음 자격증, 남으면 치트
+  if (!A.venueLock('shop')) for (const want of ['relic', 'cert', 'cheat']) (G.shop.packs || []).forEach((st, i) => {
+    if (st.sold) return; const d = A.packDef(st.id), p = A.packPrice(st.id); if (d.type !== want || (G.scrip || 0) < p) return;
+    if (want === 'relic' && G.relics.length >= A.relicSlots()) return;
+    if (want === 'cheat' && (G.cheats.length >= A.cheatSlots() || (G.relics.length < A.relicSlots() && G.scrip - p < 6))) return;   // 유물 살 암표는 남긴다
+    if (want === 'cert' && G.relics.length < A.relicSlots() && G.scrip - p < 6) return;
+    const o = A.packOpen(i); if (!o) return;
+    if (o.type === 'relic') { const rank = { l: 3, r: 2, x: 2, c: 1 }; let best = -1, bi = 0; o.options.forEach((id, k) => { const v = rank[A.relicDef(id).rar] || 0; if (v > best) { best = v; bi = k; } }); A.packTake(bi); }
+    else for (let k = 0; k < o.options.length && A.G.shop.open; k++) A.packTake(k);
+    A.packSkip();
+  });
   for (let i = G.cheats.length - 1; i >= 0; i--) if (!A.cheatBlock(G.cheats[i])) A.useCheat(i);
   // 부동산: 사고도 이번 주 목표의 1.5배가 남으면 산다(--noestate로 끌 수 있다)
   if (!process.argv.includes('--noestate') && !A.venueLock('estate')) for (const e of A.ESTATE) if (!e.batch && !A.estateOwn(e.id) && G.money - A.estatePrice(e.id) >= A.target() * 1.5) A.buyEstate(e.id);
@@ -61,16 +73,18 @@ function day() {
   // 거래소: 찌라시 · 신문이 있을 때만
   const hints = A.marketHints();
   for (const a of A.ASSETS) { const hh = hints[a.id]; if (hh && !A.assetLock(a.id) && !A.venueLock('market') && !G.market.pos[a.id] && G.stamina > 1 && G.day < 6) { const amt = Math.floor(Math.min(A.marketCap(), G.money * 0.3) / 100) * 100; if (amt >= 100 && (hh === 'top' || a.vol >= 0.07)) A.marketOpen(a.id, hh === 'down' ? -1 : 1, amt); } }
-  while (A.canWork() && A.workWage() >= A.baseLimit() * 0.3 * A.workCost()) track('알바', () => A.work());
+  // 편의점 매대: 값이 가진 돈의 12% 이하면 산다
+  if (A.cvsOpen() && G.cvs) G.cvs.shelf.forEach((id, k) => { if (id && G.cheats.length < A.cheatSlots() && A.cheatPrice(id) <= G.money * (G.week === 1 ? 0.06 : 0.12)) A.cvsBuy(k); });
+  while (A.canWork() && (G.week === 1 || A.workWage() >= A.baseLimit() * 0.3 * A.workCost())) track('알바', () => doWork());
   let guard = 0;
   while (G.stamina > 0 && guard++ < 30) {
     const need = A.target() - G.money, o = options()[0];
-    if (!o) { if (A.canWork()) { track('알바', () => A.work()); continue; } break; }
+    if (!o) { if (A.canWork()) { track('알바', () => doWork()); continue; } break; }
     const future = (6 - G.day) * A.workWage() / (G.event === 'overtime' ? 2 : 1);
     if (o.r <= 1 && need - future <= 0) break;             // 알바만으로 채울 수 있고 손해 보는 판뿐이면 쉰다
-    if (o.r <= 1 && need > 0 && G.day < 5 && A.canWork()) { track('알바', () => A.work()); continue; }
+    if (o.r <= 1 && need > 0 && G.day < 5 && A.canWork()) { track('알바', () => doWork()); continue; }
     const amt = o.fixed ? o.cap : Math.max(100, Math.min(o.cap, stake(o.r - 1)));
-    if (amt > G.money || amt < 100) { if (A.canWork()) { track('알바', () => A.work()); continue; } if (o.r > 1.1 && A.loanLeft() > 0 && G.loan.borrowed === 0) { A.borrow(A.baseLimit() * 2); continue; } break; }
+    if (amt > G.money || amt < 100) { if (A.canWork()) { track('알바', () => doWork()); continue; } if (o.r > 1.1 && A.loanLeft() > 0 && G.loan.borrowed === 0) { A.borrow(A.baseLimit() * 2); continue; } break; }
     if (!track({ s: '긁는 복권', p: '파워볼', h: '경마', l: '로또(산 값)', n: '연금(산 값)' }[o.g], () => o.play(amt))) break;
   }
 }

@@ -9,7 +9,7 @@ addEventListener('keydown', (e) => {
   const top = $('#overlay').lastElementChild;
   if (top) { if (!top._lock) { SFX.back(); closeModal(top); } return; }
   if (BUSY) return;
-  if (['scratch', 'pb', 'race', 'lotto', 'pension', 'shop', 'punch', 'slot', 'bj', 'toto', 'estate'].includes(SCREEN)) { SFX.back(); go('street'); }
+  if (['scratch', 'pb', 'race', 'lotto', 'pension', 'shop', 'punch', 'slot', 'bj', 'toto', 'estate', 'bank'].includes(SCREEN)) { SFX.back(); go('street'); }
   else if (['street', 'life', 'market'].includes(SCREEN)) { SFX.back(); go('hub'); }
   else if (SCREEN === 'hub') pauseMenu();
 });

@@ -715,3 +715,73 @@ s { color: var(--steel); margin-left: 3px; font-family: G9; font-size: 9px; }
 
 /* 저주 유물 */
 .rar-b-x { border-color: var(--ink); background: var(--plum); } .rar-x { background: var(--plum); color: var(--white); } .scard.rar-b-x { background: #e2cfe6; }
+
+/* 아랫줄 주 단추 · 강조(체력을 다 썼을 때) · 거리 바꾸기 칸 */
+.ctx-row { display: flex; gap: 6px; align-items: center; }
+#ctx .btn.focus { outline: 2px solid var(--yellow); outline-offset: 2px; animation: focusp .7s steps(2) infinite; }
+@keyframes focusp { 50% { outline-color: var(--red); transform: translateY(-1px); } }
+.vcard.gate { background: var(--navy); color: var(--white); gap: 5px; } .vcard.gate:hover { background: var(--slate); } .vcard.gate .vc-sub { color: var(--mist); }
+.gate-sign { font: bold 11px/18px G11; background: var(--amber); color: var(--ink); border: 2px solid var(--ink); padding: 0 6px; box-shadow: 0 2px 0 var(--ink); }
+.vcard.gate.locked .gate-sign { background: var(--fog); }
+
+/* 네 갈래: 스탯 판 · 테크트리 · 일자리 · 기대값 */
+.statp .stat-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1px 8px; }
+.statp .stat-grid .kv span { white-space: nowrap; } .statp .stat-grid .kv b { font: bold 9px/12px G9; }
+.tier-ev { font: 9px/10px G9; color: var(--slate); } .tier-ev.good { color: var(--green-dk); font-weight: bold; }
+.modal-body .grow-cols { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.grow-col { background: var(--white); border: 2px solid var(--ink); padding: 4px 5px; display: flex; flex-direction: column; gap: 2px; }
+.grow-head { display: flex; justify-content: space-between; align-items: baseline; } .grow-head b { font: 14px/16px G14; } .grow-head span { font: bold 11px/14px G11; color: var(--red-dk); }
+.grow-stat { font: 9px/11px G9; color: var(--blue-dk); } .grow-next { font: 9px/11px G9; color: var(--steel); margin-bottom: 2px; }
+.grow-bar { height: 6px; background: var(--mist); border: 1px solid var(--ink); } .grow-bar i { display: block; height: 100%; background: var(--orange); }
+.grow-node { display: grid; grid-template-columns: 14px 1fr; gap: 4px; align-items: start; font: 9px/11px G9; color: var(--steel); padding: 1px 0; }
+.grow-node i { font: normal bold 9px/12px G9; text-align: center; background: var(--mist); border: 1px solid var(--fog); color: var(--steel); }
+.grow-node.on { color: var(--ink); } .grow-node.on i { background: var(--green); border-color: var(--ink); color: var(--ink); } .grow-node.next i { background: var(--yellow); border-color: var(--ink); color: var(--ink); }
+.grow-col.c-work { border-top: 5px solid var(--green-md); } .grow-col.c-lotto { border-top: 5px solid var(--amber); } .grow-col.c-gamble { border-top: 5px solid var(--red); } .grow-col.c-invest { border-top: 5px solid var(--blue); }
+.jobs { gap: 4px; } .skills .tabs { margin-left: 0; } .sk-head em { font: normal 9px/10px G9; color: var(--blue-dk); margin-left: 5px; font-style: normal; }
+
+/* 긁는 복권 종류: 행운 번호 · 세 칸 긁기 · 한 줄 빙고 */
+.tk-rule { font: bold 11px/13px G11; background: var(--ink); color: var(--yellow); padding: 0 6px; align-self: center; } .tk-rule:empty { display: none; } .tk-rule b { font: 14px/14px G14; color: var(--white); margin-left: 2px; }
+.tk-kind { font: 9px/11px G9; background: rgba(24, 20, 37, .75); color: var(--white); padding: 2px 6px; max-width: 180px; text-align: center; } .tk-kind b { color: var(--yellow); }
+.cell .c-num { font: 14px/14px G14; margin-right: 4px; } .cell .c-amt { font: normal 9px/10px G9; color: var(--brown); }
+.cell.near { background: #fde0d0; } .cell.rest { opacity: .4; }
+
+.tier-txt { flex: 1; min-width: 0; } .tier-name { display: flex; justify-content: space-between; align-items: baseline; gap: 4px; } .tier-name .tier-ev { font-weight: normal; white-space: nowrap; }
+.statp .stat-grid { gap: 0 10px; } .statp .stat-grid .kv { gap: 2px; }
+
+.tier-name .tier-ev { font: normal 9px/11px G9; background: var(--mist); color: var(--ink); padding: 0 3px; border: 1px solid var(--fog); } .tier-name .tier-ev.good { background: var(--green); border-color: var(--ink); }
+.ev-line { font: 9px/12px G9; color: var(--slate); border-top: 1px dashed var(--tan); padding-top: 2px; } .ev-line b { font: bold 11px/12px G11; color: var(--ink); } .ev-line.good b { color: var(--green-dk); }
+
+.tier-ico { position: relative; flex: none; display: flex; } .tier-ico .tier-ev { position: absolute; left: -2px; bottom: -3px; font: normal 9px/10px G9; background: var(--ink); color: var(--white); padding: 0 2px; border: 0; } .tier-ico .tier-ev.good { background: var(--green-dk); }
+
+/* 옷 세트 · 편의점 */
+.set-head { display: flex; align-items: baseline; gap: 6px; background: var(--navy); color: var(--mist); padding: 1px 5px; font: 9px/12px G9; flex-wrap: wrap; }
+.set-head b { font: bold 11px/13px G11; color: var(--white); } .set-head span.on { color: var(--yellow); } .set-head.full b { color: var(--yellow); }
+.modal-body .jobs.two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; align-items: start; } .jobs .col-l, .jobs .col-r { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.panel.cv { padding: 4px 6px; gap: 3px; } .cv-item { display: inline-flex; align-items: center; gap: 4px; font: bold 11px/14px G11; } .panel.cv .btn { height: 18px; }
+
+/* 천장 · 전화 컷신 */
+.pity-line { font: 9px/12px G9; color: var(--slate); display: flex; align-items: center; gap: 4px; } .pity-line.on { color: var(--red-dk); font-weight: bold; }
+.cut-layer { position: absolute; inset: 0; z-index: 30; pointer-events: auto; }
+.cut.say.call .cut-box { background: var(--ink); color: var(--white); border-color: var(--white); border-radius: 2px; } .cut.say.call .cut-text b { color: var(--yellow); } .cut.say.call .cut-who { background: var(--red); color: var(--white); }
+
+/* 은행 */
+.bank-p { gap: 3px; } .bank-p .row { gap: 3px; flex-wrap: wrap; } .bank-p .row .lbl { margin: 0 2px 0 6px; } .bank-p .row .lbl:first-child { margin-left: 0; } .bank-p .btn { height: 18px; }
+
+/* 팩 상점 · 각성 · 계약 */
+.pack-art { width: 62px; height: 78px; border: 2px solid var(--ink); box-shadow: 3px 3px 0 var(--ink); display: flex; flex-direction: column; align-items: center; justify-content: center; font-style: normal; position: relative; background: var(--amber); }
+.pack-art::before { content: ''; position: absolute; left: 0; right: 0; top: 8px; height: 5px; background: repeating-linear-gradient(90deg, var(--ink) 0 3px, transparent 3px 6px); }
+.pack-art b { font: 22px/24px G14; color: var(--ink); } .pack-art span { font: 9px/10px G9; color: var(--ink); }
+.pack-art.p-relic { background: var(--amber); } .pack-art.p-cheat { background: #c58fd0; } .pack-art.p-cert { background: var(--cyan); }
+.scard.pack { background: var(--paper); gap: 5px; } .scard.cert { background: #dff3f7; }
+.cert-art { width: 62px; height: 46px; background: var(--white); border: 2px solid var(--ink); box-shadow: inset 0 0 0 3px var(--cream); font: bold 11px/42px G11; font-style: normal; text-align: center; }
+.cert.c-work .cert-art { color: var(--green-dk); } .cert.c-lotto .cert-art { color: var(--orange); } .cert.c-gamble .cert-art { color: var(--red-dk); } .cert.c-invest .cert-art { color: var(--blue-dk); }
+.packbox .shop-row { justify-content: center; gap: 4px; } .packbox .scard { min-height: 178px; width: 110px; }
+.tt-sub.awk { color: var(--fog); margin-top: 2px; } .tt-sub.awk.on { color: var(--yellow); }
+.slot.awk { box-shadow: inset 0 0 0 2px var(--yellow); }
+.con-card { width: 190px; gap: 4px; } .con-good { font: bold 11px/14px G11; color: var(--green-dk); text-align: center; } .con-bad { font: 11px/14px G11; color: var(--red-dk); text-align: center; min-height: 28px; }
+
+/* 암표(암시장 재화) */
+.scrip { display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; }
+.scrip i { display: inline-block; width: 12px; height: 8px; background: var(--plum); border: 1px solid var(--ink); box-shadow: inset 0 0 0 1px var(--pink-dk); position: relative; }
+.scrip i::after { content: ''; position: absolute; left: 3px; top: -1px; bottom: -1px; border-left: 1px dashed var(--white); }
+.scrip.top { color: var(--white); font: bold 11px/14px G11; padding: 0 2px; }

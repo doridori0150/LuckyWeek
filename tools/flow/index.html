@@ -157,7 +157,7 @@ const wonS = (n) => { n = Math.round(n); if (n >= 1e8) return (n / 1e8).toFixed(
 const clone = (o) => JSON.parse(JSON.stringify(o));
 
 // 가게 카드에 쓸 그림(게임 거리 화면과 같은 것)
-const PIC = { scratch: 'sprites/venue/scratch', pb: 'sprites/venue/powerball', lotto: 'sprites/venue/lotto', pension: 'sprites/venue/pension', race: 'sprites/venue/horse', punch: 'sprites/stalls2/punch', job: 'sprites/venue/job', shop: 'sprites/venue/market', omikuji: 'sprites/stalls/omikuji', yabawi: 'sprites/stalls2/yabawi', loan: 'sprites/venue/loan', room: 'sprites/venue/room', double: 'icons/ui/won', bingo: 'icons/ui/book', downtown: 'icons/ui/day', slot: 'sprites/stalls3/slot', toto: 'sprites/stalls3/toto', bj: 'sprites/stalls3/bj', estate: 'sprites/stalls/realtor' };
+const PIC = { scratch: 'sprites/venue/scratch', pb: 'sprites/venue/powerball', lotto: 'sprites/venue/lotto', pension: 'sprites/venue/pension', race: 'sprites/venue/horse', punch: 'sprites/stalls2/punch', job: 'sprites/venue/job', shop: 'sprites/venue/market', omikuji: 'sprites/stalls/omikuji', yabawi: 'sprites/stalls2/yabawi', loan: 'sprites/venue/loan', room: 'sprites/venue/room', double: 'icons/ui/won', bingo: 'icons/ui/book', downtown: 'icons/ui/day', slot: 'sprites/stalls3/slot', toto: 'sprites/stalls3/toto', bj: 'sprites/stalls3/bj', estate: 'sprites/stalls/realtor', bank: 'sprites/stalls/taxoffice' };
 const BLURB = { scratch: '은박을 긁는다. 같은 금액 3개면 당첨.', lotto: '번호 6개. 토요일 밤 추첨.', job: '편의점 알바. 잃을 일 없는 돈.', room: '가구 · 옷 · 차 · 이사.', omikuji: '하루 한 번 운세 뽑기.' };
 const blurb = (id) => (VENUES[id] && VENUES[id].new) || BLURB[id] || '';
 const vname = (id) => (VENUES[id] && VENUES[id].name) || id;

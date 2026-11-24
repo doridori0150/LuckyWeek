@@ -43,7 +43,7 @@ function spr(kind, bundle, id, w, hh, fallback) {
 }
 const relicIco = (id, scale) => { const d = relicDef(id), i = ico(d.b, id, scale); i._ph = d.name; return i; };
 const cheatIco = (id, scale) => { const i = ico('cheat', id, scale); i._ph = cheatDef(id).name; return i; };
-const relicTip = (id) => { const d = relicDef(id), n = G && SETS.tags.includes(d.tag) ? setCount(d.tag) : -1; return `<div class="tt-name">${d.name}</div><div class="tt-sub"><span class="rar rar-${d.rar}">${RARITY[d.rar].ko}</span> ${TAGS[d.tag]} 유물</div><div class="tt-desc">${d.desc}</div>` + (n >= 0 ? `<div class="tt-sub">${TAGS[d.tag]} 세트 ${n}개 — ${SETS.luckAt}개: 당첨 확률 +${Math.round(SETS.luck * 100)}% · ${SETS.payAt}개: 당첨금 +${Math.round(SETS.pay * 100)}%</div>` : ''); };
+const relicTip = (id) => { const d = relicDef(id), n = G && SETS.tags.includes(d.tag) ? setCount(d.tag) : -1; return `<div class="tt-name">${d.name}</div><div class="tt-sub"><span class="rar rar-${d.rar}">${RARITY[d.rar].ko}</span> ${TAGS[d.tag]} 유물</div><div class="tt-desc">${d.desc}</div>` + (n >= 0 ? `<div class="tt-sub">${TAGS[d.tag]} 세트 ${n}개 — ${SETS.luckAt}개: 당첨 확률 +${Math.round(SETS.luck * 100)}% · ${SETS.payAt}개: 당첨금 +${Math.round(SETS.pay * 100)}%</div>` : '') + (AWAKE[id] ? `<div class="tt-sub awk${META.ach[AWAKE[id][0]] ? ' on' : ''}">${META.ach[AWAKE[id][0]] ? '★ 각성' : `업적 「${(ACH.find((a) => a.id === AWAKE[id][0]) || {}).name}」을 따면 각성`}: ${AWAKE[id][1]}</div>` : ''); };
 const cheatTip = (id) => { const d = cheatDef(id); return `<div class="tt-name">${d.name}</div><div class="tt-sub">치트 · ${d.use === 'now' ? '누르면 바로' : '쓰면 대기'}</div><div class="tt-desc">${d.desc}</div>`; };
 
 // ── 단추 ──
@@ -176,6 +176,7 @@ function hud() {
     h('div', { class: 'wk', tip: `<div class="tt-name">${SEASONS[seasonOf()]} · ${monthOf()}월 ${monthWeek()}주</div><div class="tt-desc">${chapterNow().name}까지 ${Math.max(0, chapterNow().w - G.week + 1)}주${isBoss() ? '<br><b>대목 주</b> — 목표가 크다' : ''}</div>` }, G.week + '주차'), h('div', { class: 'ssn s' + seasonOf() + (isBoss() ? ' boss' : '') }, isBoss() ? '대목' : SEASONS[seasonOf()]), days,
     h('div', { class: 'tgt', tip: () => `<div class="tt-name">이번 주 목표</div><div class="tt-desc">일요일 밤까지 <b>${won(target())}</b>이 있어야 한다.${G.loan.owed ? '<br>이 중 사채 ' + won(G.loan.owed) : ''}<br>지금 ${won(G.money)} · ${G.money >= target() ? '채웠다' : '모자란 돈 ' + won(target() - G.money)}</div>` }, h('div', { class: 'tgt-bar' }, h('div', { id: 'hud-fill' }), h('span', { id: 'hud-target' }))),
     h('div', { class: 'money' }, ico('ui', 'won', 0.5), h('b', { id: 'hud-money' })),
+    h('div', { class: 'scrip top', tip: `<div class="tt-name">${SCRIP.name} ${G.scrip || 0}장</div><div class="tt-desc">암시장에서만 쓴다. 주를 넘길 때(+${SCRIP.week}), 오늘의 도전(+${SCRIP.mission}) · 의뢰(+${SCRIP.quest}) · 라이벌(+${SCRIP.rival}) · 잭팟(+${SCRIP.jackpot})으로 번다.</div>` }, h('i'), String(G.scrip || 0)),
     stam,
     (() => { const b = h('button', { class: 'gear', tip: '<div class="tt-name">메뉴 (Esc)</div>' }, ico('ui', 'gear', 0.5)); b.onclick = () => { if (!BUSY) { SFX.click(); pauseMenu(); } }; return b; })(),
   );
@@ -184,7 +185,7 @@ function hud() {
   const relics = h('div', { class: 'slots' }, h('span', { class: 'slots-lbl' }, '유물'));
   for (let i = 0; i < relicSlots(); i++) {
     const id = G.relics[i];
-    const s = h('div', { class: 'slot' + (id ? ' rar-b-' + relicDef(id).rar : ' empty'), tip: id ? relicTip(id) : null }, id && relicIco(id));
+    const s = h('div', { class: 'slot' + (id ? ' rar-b-' + relicDef(id).rar + (awake(id) ? ' awk' : '') : ' empty'), tip: id ? relicTip(id) : null }, id && relicIco(id));
     if (id) s.onclick = () => { if (!BUSY) { SFX.click(); relicPopup(id); } };
     relics.append(s);
   }
@@ -198,6 +199,8 @@ function hud() {
   const buffs = h('div', { class: 'buffs' });
   $('#stage').classList.toggle('fever', G.fever > 0);
   if (G.fever > 0) buffs.append(h('span', { class: 'buff fever', tip: `<div class="tt-name">피버 타임</div><div class="tt-desc">${FEVER.need}번 연달아 당첨되면 켜진다.<br>남은 ${G.fever}판 동안 당첨금 <b>×${FEVER.mult}</b>, 당첨 확률 <b>+${Math.round(FEVER.luck * 100)}%</b></div>` }, `피버 ×${FEVER.mult} · ${G.fever}판`));
+  if (G.contract) { const c = CONTRACTS.find((x) => x.id === G.contract); buffs.append(h('span', { class: 'buff pen', tip: `<div class="tt-name">이번 주의 계약 · ${c.name}</div><div class="tt-desc"><b>${c.good}</b><br>대가: ${c.bad}</div>` }, '계약 · ' + c.name)); }
+  if (cheerOn()) buffs.append(h('span', { class: 'buff pen', tip: `<div class="tt-name">복이의 응원</div><div class="tt-desc">첫 주에는 복이가 확률을 밀어 준다.<br>모든 당첨 확률 <b>+${Math.round(cheerLuck() * 100)}%</b></div>` }, `복이의 응원 +${Math.round(cheerLuck() * 100)}%`));
   if (G.jackpotDay) buffs.append(h('span', { class: 'buff', tip: relicTip('siren') }, '잭팟 사이렌 ×2'));
   if (has('fever') && G.streak > 0) buffs.append(h('span', { class: 'buff pen', tip: relicTip('fever') }, `${G.streak}연승 +${Math.min(100, G.streak * 10)}%`));
   if (has('snowball') && G.snow > 0) buffs.append(h('span', { class: 'buff pen', tip: relicTip('snowball') }, `눈덩이 +${G.snow * 15}%`));
@@ -218,6 +221,8 @@ function luckFx() {
   if (!G) return; let d = 500;
   if (G.missionJust) { G.missionJust = false; strip('mission', '오늘의 도전 달성', `${G.mission.text} · +${won(G.mission.reward)}`, d); d += 1500; }
   if (G.bingoJust) { const b = G.bingoJust; G.bingoJust = null; if (b.pay) { strip('bingo', b.full ? '빙고판을 다 채웠다!' : `빙고 ${b.lines}줄!`, `행운 번호 ${b.num} · +${won(b.pay)}`, d); d += 1500; } else strip('num', '행운 번호 ' + b.num, b.dup ? '이미 찍은 칸' : '빙고판에 찍었다', 200); }
+  if (G.catUp && G.catUp.length) for (const c of G.catUp.splice(0)) { strip('mission', `${CATS[c].name} 숙련 ${catLv(c)}단계`, TECH[c][catLv(c) - 1], d); d += 1500; }
+  if (G.scripJust) { const n = G.scripJust; G.scripJust = 0; strip('num', `암표 +${n}`, `가진 암표 ${G.scrip}장`, 100); }
   if (G.questJust) { G.questJust = false; const q = G.quest; strip('mission', `의뢰 해결 · ${q.who}`, `${q.text} · +${won(q.reward)}${q.gift ? ` · 선물 「${q.gift}」` : ''}`, d); d += 1500; }
   if (G.achJust && G.achJust.length) for (const id of G.achJust.splice(0)) { const x = ACH.find((q) => q.id === id); if (x) { strip('ach', '업적 · ' + x.name, `${x.desc} · 멸치 +${x.fish}`, d); d += 1500; } }
   if (G.feverStart) { G.feverStart = false; strip('fever', '피버 타임!', `다음 ${FEVER.plays}판 당첨금 ×${FEVER.mult} · 당첨 확률 +${Math.round(FEVER.luck * 100)}%`, d); }
@@ -228,7 +233,7 @@ let SCREEN = 'title';
 function relicPopup(id) {
   const d = relicDef(id), canSell = ['hub', 'street', 'shop', 'life', 'market'].includes(SCREEN);
   const w = modal(h('div', { class: 'item-pop' }, h('div', { class: 'item-head' }, relicIco(id, 2), h('div', null, h('div', { class: 'tt-sub', html: `<span class="rar rar-${d.rar}">${RARITY[d.rar].ko}</span> ${TAGS[d.tag]} 유물` }), h('div', { class: 'p', html: d.desc }))),
-    h('div', { class: 'row end' }, btn('닫기', '', () => closeModal(w)), btn(`판다 +${won(relicSell(id))}`, 'danger', () => { closeModal(w); const p = sellRelic(id); SFX.coin(); floatText('+' + won(p), 'plus'); rerender(); }, canSell ? '' : '방 · 거리 · 암시장에서 팔 수 있음'))), { title: d.name });
+    h('div', { class: 'row end' }, btn('닫기', '', () => closeModal(w)), btn(`판다 · 암표 +${relicSell(id)}`, 'danger', () => { closeModal(w); const p = sellRelic(id); SFX.coin(); floatText('암표 +' + p, 'plus'); rerender(); }, canSell ? '' : '방 · 거리 · 암시장에서 팔 수 있음'))), { title: d.name });
 }
 function cheatPopup(i) {
   const id = G.cheats[i], d = cheatDef(id), block = cheatBlock(id);
