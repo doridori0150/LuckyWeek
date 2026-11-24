@@ -2,7 +2,11 @@
 // 럭키 위크 — 승률 측정(규칙만 돌리는 자동 플레이). 사용: node tools/sim.js [판수=2000]
 // 봇: 기대값이 가장 높은 복권에 건다. 기대값이 음수면 목표를 못 채울 때만 건다. 유물은 돈의 절반 이하면 산다.
 const fs = require('fs'), path = require('path'), vm = require('vm');
-const src = ['flow.js', 'data.js', 'core.js'].map((f) => fs.readFileSync(path.join(__dirname, '..', 'js', f), 'utf8')).join('\n') + '\n;globalThis.__api = { newRun, endDay, takeReward, get G() { return G; }, has, target, limit, baseLimit, scratchTiers, scratchOdds, scratchEV, scratchBuy, introSkip, setHero, vLimit, pbBetLock, assetLock, pensionMax, buyFashion, buyCar, FASHION, CARS, carIndex, omikujiDraw, omikujiCost, relicSlots, cheatSlots, canWork, venueLock, buyHouse, HOUSES, borrow, loanLeft, buyRoom, ROOM, weekTarget, marketOpen, marketHints, marketCap, ASSETS, stuck, pbInfo, pbPlay, raceOpen, raceWinP, racePlay, lottoOpen, lottoBuy, lottoMaxLines, pensionOpen, pensionBuy, pensionMatchP, work, workCost, workWage, relicPrice, cheatPrice, buyRelic, buyCheat, useCheat, cheatBlock, relicDef, PB_SIDE: ["odd","even","under","over"], FINAL_WEEK, CHAPTERS, packDef, packPrice, packOpen, packTake, packSkip, workForItem, cvsBuy, cvsOpen, ESTATE, buyEstate, estatePrice, estateOwn, baseTarget, weekK, isBoss, HORSE_TAKEOUT, LOTTO_PRIZE, lottoBaseOdds, PENSION_TICKETS };';
+// --targets=4만,12만,… : 처음 몇 주의 목표를 바꿔 끼워서 잰다(js/flow.js는 건드리지 않는다). 예: --targets=40000,120000,300000,700000,1500000
+const TARG = (process.argv.find((x) => x.startsWith('--targets=')) || '').slice(10);
+const ARG = (k) => (process.argv.find((x) => x.startsWith(`--${k}=`)) || '').slice(k.length + 3);   // --tRate= · --tGrow= · --kGrow= · --bossMult= · --chapMult= 도 같은 식으로 바꿔 끼운다
+const OVER = [['tRate', 'tRate'], ['tGrow', 'tRateGrow'], ['kGrow', 'kGrow'], ['bossMult', 'bossMult'], ['chapMult', 'chapMult']].filter(([k]) => ARG(k)).map(([k, f]) => `FLOW.${f} = ${Number(ARG(k))};`).join('');
+const src = ['flow.js', 'data.js', 'core.js'].map((f) => fs.readFileSync(path.join(__dirname, '..', 'js', f), 'utf8') + (f === 'flow.js' ? `\n;${TARG ? `FLOW.targets = [${TARG}];` : ''}${OVER}` : '')).join('\n') + '\n;globalThis.__api = { cvsPrice, raffleDraw, eat, foodLock, foodPrice, newRun, endDay, takeReward, get G() { return G; }, has, target, limit, baseLimit, scratchTiers, scratchOdds, scratchEV, scratchBuy, introSkip, setHero, vLimit, pbBetLock, assetLock, pensionMax, buyFashion, buyCar, FASHION, CARS, carIndex, omikujiDraw, omikujiCost, relicSlots, cheatSlots, canWork, venueLock, buyHouse, HOUSES, borrow, loanLeft, buyRoom, ROOM, weekTarget, marketOpen, marketHints, marketCap, ASSETS, stuck, pbInfo, pbPlay, raceOpen, raceWinP, racePlay, lottoOpen, lottoBuy, lottoMaxLines, pensionOpen, pensionBuy, pensionMatchP, work, workCost, workWage, relicPrice, cheatPrice, buyRelic, buyCheat, useCheat, cheatBlock, relicDef, PB_SIDE: ["odd","even","under","over"], FINAL_WEEK, CHAPTERS, packDef, packPrice, packOpen, packTake, packSkip, workForItem, cvsBuy, cvsOpen, ESTATE, buyEstate, estatePrice, estateOwn, baseTarget, weekK, isBoss, HORSE_TAKEOUT, LOTTO_PRIZE, lottoBaseOdds, PENSION_TICKETS };';
 vm.runInThisContext(src);
 const A = globalThis.__api;
 const N = Number(process.argv.find((a, i) => i >= 2 && /^\d+$/.test(a)) || 2000);
@@ -73,8 +77,10 @@ function day() {
   // 거래소: 찌라시 · 신문이 있을 때만
   const hints = A.marketHints();
   for (const a of A.ASSETS) { const hh = hints[a.id]; if (hh && !A.assetLock(a.id) && !A.venueLock('market') && !G.market.pos[a.id] && G.stamina > 1 && G.day < 6) { const amt = Math.floor(Math.min(A.marketCap(), G.money * 0.3) / 100) * 100; if (amt >= 100 && (hh === 'top' || a.vol >= 0.07)) A.marketOpen(a.id, hh === 'down' ? -1 : 1, amt); } }
+  // 시장 골목: 값이 가진 돈의 3% 이하면 붕어빵을 사 먹고, 응모권은 생기는 대로 돌린다(--noalley로 끌 수 있다)
+  if (!process.argv.includes('--noalley')) { while (!A.foodLock('bung') && A.foodPrice('bung') <= G.money * 0.03) A.eat('bung'); while (A.raffleDraw()); }
   // 편의점 매대: 값이 가진 돈의 12% 이하면 산다
-  if (A.cvsOpen() && G.cvs) G.cvs.shelf.forEach((id, k) => { if (id && G.cheats.length < A.cheatSlots() && A.cheatPrice(id) <= G.money * (G.week === 1 ? 0.06 : 0.12)) A.cvsBuy(k); });
+  if (A.cvsOpen() && G.cvs) G.cvs.shelf.forEach((id, k) => { if (id && G.cheats.length < A.cheatSlots() && A.cvsPrice(id) <= G.money * (G.week === 1 ? 0.06 : 0.12)) A.cvsBuy(k); });
   while (A.canWork() && (G.week === 1 || A.workWage() >= A.baseLimit() * 0.3 * A.workCost())) track('알바', () => doWork());
   let guard = 0;
   while (G.stamina > 0 && guard++ < 30) {
@@ -87,6 +93,7 @@ function day() {
     if (amt > G.money || amt < 100) { if (A.canWork()) { track('알바', () => doWork()); continue; } if (o.r > 1.1 && A.loanLeft() > 0 && G.loan.borrowed === 0) { A.borrow(A.baseLimit() * 2); continue; } break; }
     if (!track({ s: '긁는 복권', p: '파워볼', h: '경마', l: '로또(산 값)', n: '연금(산 값)' }[o.g], () => o.play(amt))) break;
   }
+  if (!process.argv.includes('--noalley')) while (A.raffleDraw());
 }
 const reached = Array(A.FINAL_WEEK + 2).fill(0), relicWins = {}, relicRuns = {}; let wins = 0;
 for (let n = 0; n < N; n++) {
@@ -109,7 +116,7 @@ for (let n = 0; n < N; n++) {
   for (const id of A.G.relics) { relicRuns[id] = (relicRuns[id] || 0) + 1; if (A.G.phase === 'won') relicWins[id] = (relicWins[id] || 0) + 1; }
 }
 console.log(`판수 ${N}`);
-const SHOW = (w) => w <= 6 || A.isBoss(w) || A.CHAPTERS.some((c) => c.w === w);
+const SHOW = (w) => w <= 6 || (process.argv.includes('--all') && w <= 14) || A.isBoss(w) || A.CHAPTERS.some((c) => c.w === w);   // --all: 14주까지 주마다
 for (let w = 1; w <= A.FINAL_WEEK; w++) if (SHOW(w)) console.log(`${w}주 통과 ${(reached[w] / N * 100).toFixed(1)}%${w > 1 && reached[w - 1] ? ` (그 주만 ${(reached[w] / reached[w - 1] * 100).toFixed(0)}%)` : ''} · 목표 ${A.baseTarget(w).toLocaleString()} · 판 크기 ${A.weekK(w)}${A.CHAPTERS.some((c) => c.w === w) ? ' ← ' + A.CHAPTERS.find((c) => c.w === w).name : ''}`);
 console.log(`1년 결산 ${(wins / N * 100).toFixed(1)}%`);
 const rows = Object.keys(relicRuns).map((id) => [id, relicRuns[id], (relicWins[id] || 0) / relicRuns[id]]).filter((r) => r[1] >= N * 0.02).sort((a, b) => b[2] - a[2]);

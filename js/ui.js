@@ -10,7 +10,7 @@ function h(tag, props, ...kids) {
     else if (k === 'html') e.innerHTML = v;
     else if (k === 'tip') e._tip = v;
     else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
-    else if (k === 'style' && typeof v === 'object') Object.assign(e.style, v);
+    else if (k === 'style' && typeof v === 'object') { for (const p in v) { if (p.startsWith('--')) e.style.setProperty(p, v[p]); else e.style[p] = v[p]; } }   // --이름 = CSS 변수
     else e.setAttribute(k, v === true ? '' : v);
   }
   for (const c of kids.flat(9)) { if (c == null || c === false) continue; e.append(c.nodeType ? c : document.createTextNode(String(c))); }
@@ -173,7 +173,7 @@ function hud() {
   const days = h('div', { class: 'days' }, DAYS.map((d, i) => h('span', { class: 'day' + (i === G.day ? ' now' : i < G.day ? ' past' : '') + (i >= 4 ? ' race' : ''), tip: `<div class="tt-name">${d}요일</div><div class="tt-desc">${[DAY_MARK[i] ? DAY_MARK[i][1] : '', i >= 4 ? '경마장 여는 날' : ''].filter(Boolean).join('<br>') || '추첨 없는 날'}</div>` }, d, DAY_MARK[i] && h('i', { class: 'mk ' + DAY_MARK[i][0] }))));
   const stam = h('div', { class: 'stam', tip: '<div class="tt-name">체력</div><div class="tt-desc">복권 한 번에 1, 알바에 2가 든다.<br>자고 나면 다시 찬다.</div>' }, ico('ui', 'stamina', 0.5), h('b', { class: G.stamina <= 0 ? 'zero' : '' }, G.stamina));
   top.append(
-    h('div', { class: 'wk', tip: `<div class="tt-name">${SEASONS[seasonOf()]} · ${monthOf()}월 ${monthWeek()}주</div><div class="tt-desc">${chapterNow().name}까지 ${Math.max(0, chapterNow().w - G.week + 1)}주${isBoss() ? '<br><b>대목 주</b> — 목표가 크다' : ''}</div>` }, G.week + '주차'), h('div', { class: 'ssn s' + seasonOf() + (isBoss() ? ' boss' : '') }, isBoss() ? '대목' : SEASONS[seasonOf()]), days,
+    h('div', { class: 'wk', tip: `<div class="tt-name">${SEASONS[seasonOf()]} · ${monthOf()}월</div><div class="tt-desc">${chapterNow().name}까지 ${Math.max(0, chapterNow().w - G.week + 1)}주${isBoss() ? '<br><b>대목 주</b> — 목표가 크다' : ''}</div>` }, G.week + '주차'), h('div', { class: 'ssn s' + seasonOf() + (isBoss() ? ' boss' : '') }, isBoss() ? '대목' : SEASONS[seasonOf()]), days,
     h('div', { class: 'tgt', tip: () => `<div class="tt-name">이번 주 목표</div><div class="tt-desc">일요일 밤까지 <b>${won(target())}</b>이 있어야 한다.${G.loan.owed ? '<br>이 중 사채 ' + won(G.loan.owed) : ''}<br>지금 ${won(G.money)} · ${G.money >= target() ? '채웠다' : '모자란 돈 ' + won(target() - G.money)}</div>` }, h('div', { class: 'tgt-bar' }, h('div', { id: 'hud-fill' }), h('span', { id: 'hud-target' }))),
     h('div', { class: 'money' }, ico('ui', 'won', 0.5), h('b', { id: 'hud-money' })),
     h('div', { class: 'scrip top', tip: `<div class="tt-name">${SCRIP.name} ${G.scrip || 0}장</div><div class="tt-desc">암시장에서만 쓴다. 주를 넘길 때(+${SCRIP.week}), 오늘의 도전(+${SCRIP.mission}) · 의뢰(+${SCRIP.quest}) · 라이벌(+${SCRIP.rival}) · 잭팟(+${SCRIP.jackpot})으로 번다.</div>` }, h('i'), String(G.scrip || 0)),
@@ -198,9 +198,10 @@ function hud() {
   }
   const buffs = h('div', { class: 'buffs' });
   $('#stage').classList.toggle('fever', G.fever > 0);
-  if (G.fever > 0) buffs.append(h('span', { class: 'buff fever', tip: `<div class="tt-name">피버 타임</div><div class="tt-desc">${FEVER.need}번 연달아 당첨되면 켜진다.<br>남은 ${G.fever}판 동안 당첨금 <b>×${FEVER.mult}</b>, 당첨 확률 <b>+${Math.round(FEVER.luck * 100)}%</b></div>` }, `피버 ×${FEVER.mult} · ${G.fever}판`));
+  if (G.fever > 0) buffs.append(h('span', { class: 'buff fever', tip: `<div class="tt-name">피버 타임</div><div class="tt-desc">복권(긁는 복권 · 쿠지)에서 ${FEVER.need}번 연달아 당첨되면 켜진다. 복권에만 듣는다.<br>남은 ${G.fever}판 동안 당첨금 <b>×${FEVER.mult}</b>, 당첨 확률 <b>+${Math.round(FEVER.luck * 100)}%</b></div>` }, `피버 ×${FEVER.mult} · ${G.fever}판`));
   if (G.contract) { const c = CONTRACTS.find((x) => x.id === G.contract); buffs.append(h('span', { class: 'buff pen', tip: `<div class="tt-name">이번 주의 계약 · ${c.name}</div><div class="tt-desc"><b>${c.good}</b><br>대가: ${c.bad}</div>` }, '계약 · ' + c.name)); }
   if (cheerOn()) buffs.append(h('span', { class: 'buff pen', tip: `<div class="tt-name">복이의 응원</div><div class="tt-desc">첫 주에는 복이가 확률을 밀어 준다.<br>모든 당첨 확률 <b>+${Math.round(cheerLuck() * 100)}%</b></div>` }, `복이의 응원 +${Math.round(cheerLuck() * 100)}%`));
+  if (G.food && (G.food.luck || G.food.pay)) buffs.append(h('span', { class: 'buff pen', tip: `<div class="tt-name">든든한 한 끼</div><div class="tt-desc">시장 골목에서 사 먹은 것. 오늘 밤까지 간다.${G.food.luck ? `<br>모든 당첨 확률 <b>+${Math.round(G.food.luck * 100)}%</b>` : ''}${G.food.pay ? `<br>당첨금 <b>+${Math.round(G.food.pay * 100)}%</b>` : ''}</div>` }, '한 끼' + (G.food.luck ? ` · 행운 +${Math.round(G.food.luck * 100)}%` : '') + (G.food.pay ? ` · 당첨금 +${Math.round(G.food.pay * 100)}%` : '')));
   if (G.jackpotDay) buffs.append(h('span', { class: 'buff', tip: relicTip('siren') }, '잭팟 사이렌 ×2'));
   if (has('fever') && G.streak > 0) buffs.append(h('span', { class: 'buff pen', tip: relicTip('fever') }, `${G.streak}연승 +${Math.min(100, G.streak * 10)}%`));
   if (has('snowball') && G.snow > 0) buffs.append(h('span', { class: 'buff pen', tip: relicTip('snowball') }, `눈덩이 +${G.snow * 15}%`));

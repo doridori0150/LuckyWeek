@@ -17,7 +17,7 @@ KEEP = 40
 HEAD = ('// 럭키 위크 — 플레이 흐름 · 개방 표. 편집기(python3 tools/serve.py → /tools/flow/)가 이 파일을 통째로 다시 쓴다.\n'
         '// 손으로 고쳐도 되지만 「const FLOW = { … };」 꼴과 JSON 문법(열쇠에 큰따옴표)을 지킬 것.\n')
 FLOW_RE = re.compile(r'^const FLOW = (\{.*\});\s*\Z', re.S | re.M)   # 줄 머리의 것만(머리말 주석 속 글에 걸리지 않게)
-ORDER = ['finalWeek', 'chapters', 'kTable', 'targets', 'kGrow', 'tRate', 'tRateGrow', 'bossMult', 'chapMult', 'boardSpan', 'boardSpanLate', 'startMoney', 'introWin', 'relicPrice', 'ticketNeed', 'unlock', 'memo']
+ORDER = ['finalWeek', 'chapters', 'kTable', 'targets', 'kGrow', 'tRate', 'tRateGrow', 'bossMult', 'chapMult', 'winCap', 'boardSpan', 'boardSpanLate', 'startMoney', 'introWin', 'relicPrice', 'ticketNeed', 'unlock', 'memo']
 
 
 def read_flow():
@@ -53,6 +53,8 @@ def check(d, old):
     for k in ('boardSpan', 'boardSpanLate'):
         if not (isinstance(d[k], int) and 1 <= d[k] <= 13):
             return '판갈이 간격은 1~13주'
+    if not (isinstance(d.get('winCap'), list) and 1 <= len(d['winCap']) <= 8 and all(num(v, 0.5, 1000) for v in d['winCap'])):
+        return '한 방 상한: 장마다 목표의 몇 배인지(0.5~1000)'
     for k in ('startMoney', 'introWin'):
         if not num(d[k], 0, 10 ** 9):
             return f'{k}: 0 이상의 숫자'

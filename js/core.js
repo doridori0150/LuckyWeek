@@ -4,7 +4,7 @@
 const SAVE_V = 9;
 const SAVE_KEY = 'luckyweek.save.v9', META_KEY = 'luckyweek.meta.v1';
 let G = null;
-let META = { runs: 0, wins: 0, bestWeek: 0, bestMoney: 0, biggestWin: 0, seenRelics: {}, seenCheats: {}, tips: {}, bgm: {}, tutorialDone: false, heatMax: 0, fish: 0, fishTotal: 0, skills: {}, ach: {}, cnt: {}, clearW: {}, tix: {}, items: {}, opt: { vol: 0.6, music: 0.5, fast: false, sfxFiles: true } };
+let META = { runs: 0, wins: 0, bestWeek: 0, bestMoney: 0, biggestWin: 0, seenRelics: {}, seenCheats: {}, tips: {}, bgm: {}, tutorialDone: false, heatMax: 0, fish: 0, fishTotal: 0, skills: {}, ach: {}, cnt: {}, clearW: {}, tix: {}, items: {}, story: {}, figs: {}, cards: {}, opt: { vol: 0.6, music: 0.5, fast: false, sfxFiles: true } };
 const store = (typeof localStorage !== 'undefined' && localStorage) ? localStorage : { getItem: () => null, setItem() {}, removeItem() {} };
 
 // ── 난수 ──
@@ -21,6 +21,22 @@ function loadMeta() { try { const m = JSON.parse(store.getItem(META_KEY)); if (m
 function save() { try { if (G) { achCheck(); store.setItem(SAVE_KEY, JSON.stringify(G)); } } catch (e) {} }
 function hasSave() { try { const g = JSON.parse(store.getItem(SAVE_KEY)); return !!(g && g.v === SAVE_V && g.phase !== 'over' && g.phase !== 'done'); } catch (e) { return false; } }
 function loadRun() { try { const g = JSON.parse(store.getItem(SAVE_KEY)); if (g && g.v === SAVE_V) { G = g; return true; } } catch (e) {} return false; }
+// ── 장 체크포인트 ── 장의 첫 주를 시작할 때 판을 통째로 적어 두고, 그 장에서 파산하면 목숨 하나를 써서 거기로 돌아간다
+const CP_KEY = 'luckyweek.cp.v9';
+const cpStart = (w) => w === 1 || !!chapterAt(w - 1);
+function cpRead() { try { return JSON.parse(store.getItem(CP_KEY)); } catch (e) { return null; } }
+function cpSave() {
+  if (!G || G.endless || !cpStart(G.week) || G.cpWeek === G.week) return false;
+  G.cpWeek = G.week; if (G.cpLives == null) G.cpLives = CP.lives;
+  try { store.setItem(CP_KEY, JSON.stringify({ week: G.week, lives: G.cpLives, snap: JSON.stringify(G) })); } catch (e) {}
+  save(); return true;
+}
+function cpRestore() {
+  const c = cpRead(); if (!c || !(c.lives > 0)) return false;
+  c.lives--; G = JSON.parse(c.snap); G.cpLives = c.lives; G.phase = 'weekintro'; OWN = { sig: null, map: {} };
+  try { store.setItem(CP_KEY, JSON.stringify(c)); } catch (e) {}
+  cnt('retries'); saveMeta(); save(); return true;
+}
 function clearRun() { try { store.removeItem(SAVE_KEY); } catch (e) {} }
 
 // ── 조회 ──
@@ -37,11 +53,17 @@ const setCount = (tag) => (SETS.tags.includes(tag) ? G.relics.filter((id) => rel
 const nice = (x) => { if (!(x > 0)) return 0; const p = Math.pow(10, Math.floor(Math.log10(x)) - 1); return Math.round(x / p) * p; };
 const weekK = (w) => (w <= K_TABLE.length ? K_TABLE[w - 1] : nice(K_TABLE[K_TABLE.length - 1] * Math.pow(FLOW.kGrow, w - K_TABLE.length)));
 // 달력: 한 계절 = 13주(5 + 4 + 4주짜리 달 셋). 1주차 = 3월 첫 주. 달의 마지막 주가 「대목 주」(목표가 크고 그 주만의 규칙이 붙는다)
-const seasonOf = (w) => Math.floor((((w || G.week) - 1) % 52) / 13);
-const seasonWeek = (w) => (((w || G.week) - 1) % 13) + 1;
-const monthOf = (w) => { const o = seasonWeek(w); return (([3, 6, 9, 12][seasonOf(w)] + (o <= 5 ? 0 : o <= 9 ? 1 : 2) - 1) % 12) + 1; };
-const monthWeek = (w) => { const o = seasonWeek(w); return o <= 5 ? o : o <= 9 ? o - 5 : o - 9; };
-const isBoss = (w) => { w = w || G.week; const o = seasonWeek(w); return w > K_TABLE.length && (o === 5 || o === 9 || o === 13); };
+// 한 판(FINAL_WEEK주)이 1년이다. 게임 주차를 한 해의 52주에 비례로 놓는다(계절 · 달 · 달력 행사)
+const yearWeek = (w) => Math.min(52, Math.ceil(((((w || G.week) - 1) % FINAL_WEEK) + 1) * 52 / FINAL_WEEK));
+const seasonOf = (w) => Math.floor((yearWeek(w) - 1) / 13);
+const monthOf = (w) => ((Math.floor((yearWeek(w) - 1) * 12 / 52) + 2) % 12) + 1;   // 3월에 시작한다
+// 대목 주: 둘째 장부터 장마다 가운데 주(8 · 13 · 18 · 22주). 무한 모드에서는 네 주마다
+const isBoss = (w) => {
+  w = w || G.week; if (w <= K_TABLE.length) return false;
+  if (w > FINAL_WEEK) return (w - FINAL_WEEK) % 4 === 2;
+  const i = CHAPTERS.findIndex((c) => w <= c.w); if (i <= 0) return false;
+  const a = CHAPTERS[i - 1].w + 1, b = CHAPTERS[i].w; return w === a + Math.floor((b - a) / 2);
+};
 // 대목 주의 규칙: 그 주에 처음 물을 때 정하고 판에 적어 둔다(직전 대목과 같은 것은 피한다)
 function bossRule(w) {
   w = w || G.week; if (!isBoss(w)) return null;
@@ -52,7 +74,7 @@ function bossRule(w) {
 const bossIs = (id) => { const r = G && isBoss() ? bossRule() : null; return !!r && r.id === id; };
 const nextBoss = () => { for (let w = G.week; w < G.week + 6; w++) if (isBoss(w)) return w; return 0; };
 // 달력 행사: 이번 주에 걸린 것
-const calNow = (w) => CALENDAR.find((c) => c.w === (((w || G.week) - 1) % 52) + 1) || null;
+const calNow = (w) => { w = w || G.week; const hi = yearWeek(w), lo = (w - 1) % FINAL_WEEK === 0 ? 0 : yearWeek(w - 1); return CALENDAR.find((c) => c.w > lo && c.w <= hi) || null; };   // 이 주가 덮는 한 해의 주 가운데 첫 행사
 const calIs = (id) => { const c = G ? calNow() : null; return !!c && c.id === id; };
 const chapterAt = (w) => CHAPTERS.find((c) => c.w === w) || null;
 const chapterNow = (w) => CHAPTERS.find((c) => (w || G.week) <= c.w) || CHAPTERS[CHAPTERS.length - 1];   // 지금 치르는 장
@@ -61,8 +83,9 @@ const K = () => weekK(G.week);
 const GAME_CAT = (() => { const m = {}; for (const c in CATS) for (const g of CATS[c].games) m[g] = c; return m; })();
 const catXp = (c) => (G.cat && G.cat[c]) || 0;
 const catLv = (c) => CAT_XP.filter((n) => catXp(c) >= n).length;                 // 1~6
-const catNext = (c) => { const lv = catLv(c); return lv >= CAT_XP.length ? 0 : CAT_XP[lv] - catXp(c); };
-function catGain(c, n) { if (!c) return; G.cat = G.cat || {}; const before = catLv(c); G.cat[c] = catXp(c) + (n || 1); if (catLv(c) > before) (G.catUp = G.catUp || []).push(c); }
+const catNext = (c) => { const lv = catLv(c); return lv >= CAT_XP.length ? 0 : Math.ceil((CAT_XP[lv] - catXp(c)) * (CAT_RATE[c] || 1) - 1e-6); };   // 다음 단계까지 남은 횟수
+function catGain(c, n) { if (!c) return; G.cat = G.cat || {}; const before = catLv(c); G.cat[c] = Math.round((catXp(c) + (n || 1 / (CAT_RATE[c] || 1))) * 1e6) / 1e6;   // n을 주면 그만큼(자격증 등), 안 주면 한 판 몫
+  if (catLv(c) > before) (G.catUp = G.catUp || []).push(c); }
 // 갈래 스탯: 성실(일당 +%) · 안목(임대료 · 배당 · 거래 이익 +%). 행운 · 배짱은 원래 스탯에 갈래 숙련이 그 갈래에서만 더해진다
 const gritStat = () => ownStat('wage') + CAT_STEP.work * (catLv('work') - 1) + 10 * skill('w_dilig') + (catLv('work') >= 6 ? 50 : 0);
 const eyeStat = () => CAT_STEP.invest * (catLv('invest') - 1) + 10 * skill('i_seed') + ownStat('eye');
@@ -72,7 +95,7 @@ const gambleLimit = () => 1 + CAT_STEP.gamble * (catLv('gamble') - 1) + 0.1 * sk
 // 가진 것이 바뀔 때만 다시 더한다(행운 · 한도 계산이 판마다 여러 번 부른다)
 let OWN = { sig: null, map: {} };
 function ownStat(k) {
-  const sig = G.room.join() + '|' + G.fashion.join() + '|' + G.car + '|' + G.house;
+  const sig = G.room.join() + '|' + G.fashion.join() + '|' + G.car + '|' + G.house + '|' + (G.figs || []).join();
   if (OWN.sig !== sig) {
     const m = {}, add = (st) => { if (st) for (const x in st) m[x] = (m[x] || 0) + st[x]; };
     for (const id of G.room) add(ROOM.find((r) => r.id === id).stat);
@@ -80,6 +103,8 @@ function ownStat(k) {
     if (G.car) add(CARS.find((c) => c.id === G.car).stat);
     add(HOUSES[G.house].stat);
     for (const st of FASHION_SETS) { const n = setOwned(st.id); if (n >= 2) add(st.two); if (n >= 3) add(st.three); }
+    for (const id of G.figs || []) add(figDef(id).stat);
+    for (const fs of FIG_SERIES) if (figFull(fs.id)) add(fs.full);
     OWN = { sig, map: m };
   }
   return OWN.map[k] || 0;
@@ -94,15 +119,29 @@ const cheatSlots = () => CHEAT_SLOTS + roomStat('cheatSlot');
 // 목표: 처음 몇 주는 표(TARGETS), 그 뒤는 판 크기 × FLOW.tRate(주마다 FLOW.tRateGrow씩 더 무거워진다). 대목 주는 FLOW.bossMult배, 장 결산 주는 FLOW.chapMult배(모아 둔 돈을 털어 간다)
 const baseTarget = (w) => (w <= TARGETS.length ? TARGETS[w - 1] : nice(weekK(w) * FLOW.tRate * (1 + FLOW.tRateGrow * (w - TARGETS.length)) * (chapterAt(w) ? FLOW.chapMult : isBoss(w) ? FLOW.bossMult : 1)));
 const weekTarget = () => Math.round(baseTarget(G.week) * (has('ledger') ? 0.85 : 1) * (has('greedpot') ? 1.25 : 1) * (con('prepay') ? 1.2 : 1) * (1 + HEAT.target * (G.heat || 0)) * (G.tMult || 1) / 100) * 100 + (G.tAdd || 0);   // tMult · tAdd = 전화 거래로 바뀐 몫
+// 살림 값: cost가 있는 물건은 그 주차의 평소 목표(대목 · 결산 배수 없이) × cost
+const lifeUnit = (w) => (w <= TARGETS.length ? TARGETS[w - 1] : weekK(w) * FLOW.tRate * (1 + FLOW.tRateGrow * (w - TARGETS.length)));
+for (const list of [HOUSES, ROOM, FASHION, CARS]) for (const it of list) if (it.cost) it.price = nice(lifeUnit(it.wk) * it.cost);
+const weekUnit = () => lifeUnit(G.week) / 100;   // 그 주 평소 목표의 1% — 뽑기방(쿠지 · 카드)의 값 단위
+// 한 방 상한: 한 번에 받는 당첨금은 그 주 목표의 FLOW.winCap배까지(장마다). 큰 판은 뒤 장에서 열린다
+const winCap = () => { const i = CHAPTERS.findIndex((c) => G.week <= c.w), a = FLOW.winCap || [3]; return round100(baseTarget(G.week) * a[Math.min(i < 0 ? a.length - 1 : i, a.length - 1)]); };
+function capPay(amount, notes) {
+  const cap = winCap(); if (amount <= cap) return amount;
+  notes.push(`한 방 상한 ${cap.toLocaleString('ko-KR')}원`); cnt('capHit');
+  if (G.capWeek !== G.week) { G.capWeek = G.week; const f = gainFish(1); if (f) notes.push(`못 받은 몫은 복이의 실적으로 — 멸치 +${f}`); }   // 주에 한 번
+  return cap;
+}
 const bankDue = () => (G.bank && G.bank.debt > 0 && chapterAt(G.week) && !G.endless ? G.bank.debt : 0);   // 장 결산 주에는 은행 빚을 다 갚아야 한다
 const target = () => weekTarget() + G.loan.owed + bankDue();          // 사채 원리금(과 장 결산 주의 은행 빚)이 얹힌 이번 주 낼 돈
-const baseLimit = () => Math.round(BASE_LIMIT * K() * (has('vip') ? 2 : 1) * (has('glasswallet') ? 2 : 1) * (1 + ownStat('guts') / 100) / 100) * 100;
+// 한도 배수: VIP · 유리 지갑 · 배짱(과 가게별 extra)을 곱한 뒤 감쇠한다(2배까지는 그대로, 넘는 몫은 25%)
+const limitMult = (extra) => damp((has('vip') ? 2 : 1) * (has('glasswallet') ? 2 : 1) * (1 + ownStat('guts') / 100) * (extra || 1), DAMP.limit);
+const baseLimit = () => Math.round(BASE_LIMIT * K() * limitMult() / 100) * 100;
 const limit = () => baseLimit() * (G.buffs.limitbreak ? 3 : 1);
 // 단골 등급(1~4): 그 가게에서 논 횟수. g = 'p' 'h' 'l' 'n' 'm'
 const regLevel = (g) => Math.min(REG_NEED.length, REG_NEED.filter((n) => (G.reg[g] || 0) >= n).length + (GAME_CAT[g] === 'gamble' && catLv('gamble') >= 6 ? 1 : 0));
 const regNext = (g) => { const lv = regLevel(g); return lv >= REG_NEED.length ? 0 : REG_NEED[lv] - (G.reg[g] || 0); };
 // 그 가게에서 한 번에 걸 수 있는 돈
-const vLimit = (g) => Math.max(500, Math.round(baseLimit() * REG_FACTOR[regLevel(g) - 1] * (GAME_CAT[g] === 'gamble' ? gambleLimit() * (con('whale') ? 2 : 1) : 1) / 100) * 100) * (G.buffs.limitbreak ? 3 : 1);
+const vLimit = (g) => Math.max(500, Math.round(BASE_LIMIT * K() * limitMult(GAME_CAT[g] === 'gamble' ? gambleLimit() * (con('whale') ? 2 : 1) : 1) * REG_FACTOR[regLevel(g) - 1] * (CAT_STAKE[GAME_CAT[g]] || 1) / 100) * 100) * (G.buffs.limitbreak ? 3 : 1);
 const priceScale = () => Math.pow(K(), 0.8);
 const maxStamina = () => BASE_STAMINA + (has('energy') ? 1 : 0) + roomStat('stamina') + (skill('groom') ? 1 : 0) + (calIs('vacation') ? 1 : 0) - (bossIs('flu') ? 1 : 0) - (has('bloodpact') ? 1 : 0) - (con('night') ? 1 : 0) + (con('owl') ? 2 : 0);
 const eventDef = () => EVENTS.find((e) => e.id === G.event) || null;
@@ -142,8 +181,9 @@ function luck(game, amount) {
   if (has('mirror')) m *= 1 + 0.04 * Math.min(G.pity, 10);
   if (G.event === 'lucky') m *= 1.1;
   if (G.fortuneLuck) m *= 1 + G.fortuneLuck;
-  if (G.fever > 0) m *= 1 + FEVER.luck;
-  if (has('underdog') && G.money < weekTarget() * 0.1) m *= 1.3;
+  if (G.food && G.food.luck) m *= 1 + G.food.luck;   // 시장 골목에서 사 먹은 것
+  if (G.fever > 0 && GAME_CAT[game] === 'lotto') m *= 1 + FEVER.luck;   // 피버는 복권의 것
+  if (has('underdog') && G.money + ((G.bank && G.bank.deposit) || 0) + Object.keys(G.market.pos).reduce((a, id) => a + G.market.pos[id].value, 0) < weekTarget() * 0.1) m *= 1.3;
   if (has('smallbet') && amount > 0 && amount <= baseLimit() / 4) m *= 1.15;
   if (has('samegame') && game && G.lastGame === game) m *= 1.12;
   if (has('addict') && G.playsToday >= 3) m *= 1.2;
@@ -151,7 +191,12 @@ function luck(game, amount) {
 }
 const luckPct = () => Math.round((luck() - 1) * 100);
 const rolls = () => 1 + (has('dice') ? 1 : 0);
-function boost(p, game, amount, extraRolls) { p = Math.min(0.95, p * luck(game, amount)); return 1 - Math.pow(1 - p, rolls() + (extraRolls || 0)); }
+// 당첨 확률: 행운과 「한 번 더 뽑기」를 넣은 뒤, 맨 확률(base, 안 주면 p) 대비 오른 몫을 감쇠한다
+function boost(p, game, amount, extraRolls, base) {
+  const raw = 1 - Math.pow(1 - Math.min(0.95, p * luck(game, amount)), rolls() + (extraRolls || 0)), b = base > 0 ? base : p;
+  if (!(b > 0)) return 0;
+  return Math.min(Math.max(DAMP.prob.max, b), b * damp(raw / b, DAMP.prob));
+}
 const round100 = (n) => Math.max(100, Math.round(n / 100) * 100);
 
 // ── 영구 성장(멸치 · 고양이 스킬 · 업적) ── META에 남아 다음 판으로 간다
@@ -190,13 +235,14 @@ function useShortcut(w) {
 
 // ── 판 시작 ──
 function newRun() {
+  try { store.removeItem(CP_KEY); } catch (e) {}
   G = {
     v: SAVE_V, week: 1, day: 0, money: START_MONEY, stamina: BASE_STAMINA, relics: [], cheats: [], buffs: {}, room: [], house: 0,
     tut: { on: !META.tutorialDone, step: 0, shop: false },
     hero: 'm', fashion: [], car: null, reg: { p: 0, h: 0, l: 0, n: 0, m: 0, z: 0, t: 0, b: 0 }, toto: null, bj: null, estate: [], scrip: SCRIP.start, cat: { work: skill('w_exp') ? CAT_XP[1] : 0, lotto: 0, gamble: 0, invest: 0 }, catUp: [], saving: 0, taxBase: 0, fortuneLuck: 0, omikujiDone: false, onsen: false, onsenMorning: false,
     scratch: { stamps: 0, books: {}, news: [], pot: JACKPOT.base, nextGold: false, coins: ['c10'], board: 1, carry: 0 },
     fever: 0, feverStart: false, mission: null, missionJust: false, kindsToday: [],
-    punch: null, dbl: null, second: 0, yabawi: null, bingo: null, bingoJust: null,
+    kuji: null, figs: [], cards: null, dbl: null, second: 0, yabawi: null, bingo: null, bingoJust: null,
     pity: 0, streak: 0, sStreak: 0, snow: 0, jackpotDay: false, firstWinUsed: false, works: 0, playsToday: 0, lastGame: null,
     event: null, pbStreak: 0, endless: false, morningPension: 0, morningDividend: 0,
     loan: { owed: 0, borrowed: 0 },
@@ -222,11 +268,11 @@ function newRun() {
   save();
 }
 
-function lottoPoolNow() { return LOTTO_BASE_POOL - (has('ballthief') ? 6 : 0) - (has('rigged') ? 10 : 0); }
+function lottoPoolNow() { return LOTTO_BASE_POOL - (has('ballthief') ? 4 : 0) - (has('rigged') ? 6 : 0); }
 function syncLottoPool() { if (!G.lotto.lines.length) { G.lotto.pool = lottoPoolNow(); G.lotto.known = G.lotto.known.filter((n) => n <= G.lotto.pool); } }
 function addLottoKnown(n) {
   let added = 0;
-  for (let i = 0; i < n && G.lotto.known.length < 4; i++) {
+  for (let i = 0; i < n && G.lotto.known.length < LOTTO_KNOWN_MAX; i++) {
     const free = []; for (let x = 1; x <= G.lotto.pool; x++) if (!G.lotto.known.includes(x)) free.push(x);
     G.lotto.known.push(pick(free)); added++;
   }
@@ -240,8 +286,9 @@ function startDay(first) {
   delete G.buffs.fortune;
   G.firstWinUsed = false; G.works = 0; G.playsToday = 0; G.paydayUsed = false; G.jackpotDay = false; G.lastGame = null;
   G.omikujiDone = false; G.fortuneLuck = 0; G.onsenMorning = false;
+  G.food = { n: 0, luck: 0, pay: 0 };
   G.dbl = null; G.bingoJust = null;
-  if (!G.punch || G.punch.week !== G.week) punchNew(); else G.punch.today = 0;
+  if (!G.kuji || G.kuji.week !== G.week) kujiNew(); else G.kuji.today = 0;
   if (!G.bingo || G.bingo.week !== G.week) bingoNew();
   G.yabawi = !venueLock('yabawi') && (calIs('blossom') || rnd() < YABAWI.chance) ? { done: false, round: null } : null;
   G.kindsToday = []; rollMission(); if (!G.scratch.nextGold) G.scratch.nextGold = rnd() < GOLD.chance * (coinNow().gold || 1) * (bossIs('feast') || calIs('summer') ? 3 : 1) * (catLv('lotto') >= 5 ? 2 : 1) * (skill('l_gold') ? 1.5 : 1) * (1 + ownStat('gold') / 100);
@@ -266,13 +313,21 @@ function startDay(first) {
   G.call = null;
   if (G.day === 5 && G.week >= CALL.from && rnd() < CALL.chance) G.call = { offers: shuffle(CALL_OFFERS.filter((o) => !o.need || o.need())).slice(0, 3).map((o) => o.id), done: false };
   if (G.overtime) { G.stamina = Math.max(1, G.stamina - 2); G.overtime = false; }
+  marketTipNew();
   restock(true); cvsRestock();
   boardSwap();
   restockBooks(G.day === 0 || !!first);
   G.race = raceOpen() ? makeRace() : null;
 }
 // 아침 입금(연금 · 배당)
+// 연금은 PENSION_DAYS번의 아침 동안만 들어온다(list = [{ a: 하루 금액, d: 남은 아침 }])
+function pensionTick() {
+  const P = G.pension; if (P.daily > 0 && !P.list) P.list = [{ a: P.daily, d: PENSION_DAYS }];   // 옛 저장
+  if (!P.list) return;
+  P.list = P.list.filter((x) => x.d > 0); P.daily = P.list.reduce((a, x) => a + x.a, 0); for (const x of P.list) x.d--;
+}
 function morningIncome() {
+  pensionTick();
   G.morningPension = G.pension.daily > 0 ? G.pension.daily : 0;
   G.morningDividend = 0;
   if (has('dividend')) { let v = 0; for (const id in G.market.pos) v += G.market.pos[id].value; G.morningDividend = Math.floor(v * 0.03 * (1 + eyeStat() / 100)); }
@@ -283,12 +338,13 @@ function morningIncome() {
 // ── 돈 ──
 function spend(n) { G.money -= n; G.stats.spent += n; G.taxBase -= n; }
 // 당첨금 배율을 모아 준다. game = 종류, stake = 건 돈
-function winPay(base, game, stake) {
-  let m = 1; const notes = [];
+// pre = 그 가게 안에서 유물이 붙인 배수(황금 긁개 · 긁기 콤보 · 연승 팔찌 · 주판알 · 대박 마권). 여기 모인 배수 전체를 감쇠한다
+function winPay(base, game, stake, pre) {
+  let m = pre || 1; const notes = [];
   const add = (k, t) => { m *= k; notes.push(t); };
   if (bossIs('slump')) add(0.8, '불경기 −20%');
   if (GAME_CAT[game] === 'lotto' && ownStat('payoutS')) m *= 1 + ownStat('payoutS') / 100;
-  if (has('bloodpact')) add(1.6, '피의 계약서 +60%');
+  if (has('bloodpact')) add(1.4, '피의 계약서 +40%');
   if (GAME_CAT[game] === 'gamble') {
     if (catLv('gamble') >= 5) add(1.1, '도박 숙련 +10%');
     if (ownStat('payoutG')) m *= 1 + ownStat('payoutG') / 100;
@@ -296,32 +352,34 @@ function winPay(base, game, stake) {
   }
   if (game && setCount(game) >= SETS.payAt) add(1 + SETS.pay, `세트 +${Math.round(SETS.pay * 100)}%`);
   if (game === 's' && calIs('xmas')) add(1.25, '크리스마스 한정 +25%');
-  if (game === 's' && con('bulk')) add(0.85, '박리다매 −15%');
+  if (game === 's' && con('bulk')) add(0.65, '박리다매 −35%');
   if (game === 's' && con('jackpot')) add(0.8, '잭팟 계약 −20%');
   if (has('horseshoe') && !G.firstWinUsed) add(awake('horseshoe') ? 2 : 1.5, awake('horseshoe') ? '말편자 +100%' : '말편자 +50%');
   G.firstWinUsed = true;
   if (roomStat('payout')) m *= 1 + roomStat('payout') / 100;
-  if (has('fever') && G.streak > 0) add(1 + Math.min(1, 0.1 * G.streak), `연승 열차 +${Math.min(100, 10 * G.streak)}%`);
-  if (has('snowball') && G.snow > 0) add(1 + 0.15 * G.snow, `눈덩이 +${15 * G.snow}%`);
+  if (has('fever') && G.streak > 0) add(1 + Math.min(0.5, 0.1 * G.streak), `연승 열차 +${Math.min(50, 10 * G.streak)}%`);
+  if (has('snowball') && G.snow > 0) add(1 + 0.15 * Math.min(4, G.snow), `눈덩이 +${15 * Math.min(4, G.snow)}%`);
   if (has('collector')) { const k = awake('collector') ? 6 : 4; add(1 + k / 100 * G.relics.length, `수집가 +${k * G.relics.length}%`); }
   if (has('richer') && G.money >= weekTarget()) add(awake('richer') ? 1.45 : 1.3, awake('richer') ? '부익부 +45%' : '부익부 +30%');
-  if (has('debtlever') && G.loan.owed > 0) add(1.3, '빚투 +30%');
+  if (has('debtlever') && G.loan.owed >= weekTarget() * 0.2) add(1.3, '빚투 +30%');
   if (has('allin') && stake > 0 && stake >= baseLimit()) add(1.25, '올인 본능 +25%');
   if (has('variety') && game && G.lastGame && G.lastGame !== game) add(1.15, '팔방미인 +15%');
+  if (G.food && G.food.pay) add(1 + G.food.pay, `든든한 한 끼 +${Math.round(G.food.pay * 100)}%`);
   if (G.jackpotDay) add(2, '잭팟 사이렌 ×2');
-  if (G.fever > 0) add(FEVER.mult, `피버 ×${FEVER.mult}`);
+  if (G.fever > 0 && GAME_CAT[game] === 'lotto') add(FEVER.mult, `피버 ×${FEVER.mult}`);
   if (has('doubleup') && stake > 0 && base <= stake * 2 && rnd() < 0.3) add(2, '더블 업 ×2');
   if (has('cat') && rnd() < (awake('cat') ? 0.3 : 0.2)) add(2, '마네키네코 ×2');
   if (has('calendar') && G.day === 4) add(2, '13일의 금요일 ×2');
   if (G.buffs.doublechance) { add(2, '더블 찬스 ×2'); delete G.buffs.doublechance; }
-  const amount = Math.floor(base * m);
+  const md = damp(m, DAMP.pay); if (md < m - 0.005) notes.push(`배수 감쇠 ×${m.toFixed(2)} → ×${md.toFixed(2)}`); m = md;
+  const amount = capPay(Math.floor(base * m), notes);
   G.money += amount; G.stats.wins++; G.stats.won += amount; G.taxBase += amount;
   cnt('wins'); if (game) cnt('win_' + game);
   if (GAME_CAT[game] === 'gamble' && skill('m_roll')) G.rollNext = (G.rollNext || 0) + Math.floor(amount * 0.05);
   if (stake > 0 && amount / stake > (G.stats.bestX || 0)) G.stats.bestX = amount / stake;
   const jackpot = stake > 0 && base >= stake * 10;
   if (jackpot) {
-    if (has('snowball')) { G.snow++; notes.push('눈덩이가 커졌다'); }
+    if (has('snowball') && G.snow < 4) { G.snow++; notes.push('눈덩이가 커졌다'); }
     if (has('siren') && !G.jackpotDay) { G.jackpotDay = true; notes.push('잭팟 사이렌이 울린다'); }
   }
   if (amount > G.stats.best) G.stats.best = amount;
@@ -329,7 +387,7 @@ function winPay(base, game, stake) {
   return { amount, notes, mult: m, jackpot };
 }
 // 덤(배율을 타지 않는 정액 보너스)
-function bonus(amount, note, notes) { amount = Math.floor(amount); if (amount <= 0) return 0; G.money += amount; G.stats.won += amount; G.taxBase += amount; notes.push(`${note} +${amount.toLocaleString('ko-KR')}원`); return amount; }
+function bonus(amount, note, notes) { amount = Math.floor(amount); if (amount <= 0) return 0; amount = capPay(amount, notes); G.money += amount; G.stats.won += amount; G.taxBase += amount; notes.push(`${note} +${amount.toLocaleString('ko-KR')}원`); return amount; }
 function lossRefund(stake, game) {
   const notes = []; let back = 0;
   if (con('whale')) return { back: 0, notes: ['큰손: 환불 없음'] };
@@ -352,11 +410,12 @@ function afterPlay(win, game, amount) {
   if (GAME_CAT[game] === 'lotto' && !win && skill('m_consol')) { G.lotLose = (G.lotLose || 0) + 1; if (G.lotLose >= 3) { G.lotLose = 0; G.consol = true; } }
   if (amount && game in G.reg && amount >= vLimit(game)) missionHit('maxbet');
   if (game in G.reg) G.reg[game]++;
-  if (G.fever > 0) G.fever--;
+  const isLotto = GAME_CAT[game] === 'lotto', inFever = G.fever > 0; if (inFever && isLotto) G.fever--;   // 피버는 복권에서만 줄고, 복권에서만 켜진다
   if (!win) G.second = Math.min(SECOND.max, G.second + 1);
-  if (!win && has('devildice')) { const x = Math.min(Math.max(0, G.money), round100(baseLimit() * 0.05)); G.money -= x; G.stats.spent += x; }
+  if (!win && has('devildice')) { const x = Math.min(Math.max(0, G.money), round100(baseLimit() * 0.15)); G.money -= x; G.stats.spent += x; }
   bingoCall();
-  if (win) { G.pity = 0; G.streak++; if (G.fever === 0 && G.streak % FEVER.need === 0) { G.fever = FEVER.plays + (skill('catnip') ? 1 : 0) + ownStat('fever'); G.feverStart = true; G.stats.fevers = (G.stats.fevers || 0) + 1; } } else { G.pity++; G.streak = 0; }
+  if (isLotto) { if (!win) G.fvRun = 0; else if (!inFever) G.fvRun = (G.fvRun || 0) + 1; }   // 피버를 켜는 연속 당첨은 따로 센다(피버 중의 당첨은 세지 않는다)
+  if (win) { G.pity = 0; G.streak++; if (isLotto && !inFever && G.fever === 0 && G.fvRun >= FEVER.need) { G.fvRun = 0; G.fever = FEVER.plays + (skill('catnip') ? 1 : 0) + ownStat('fever'); G.feverStart = true; G.stats.fevers = (G.stats.fevers || 0) + 1; } } else { G.pity++; G.streak = 0; }
   missionHit(win ? 'win' : 'lose'); if (game === 's') missionHit('scratch'); kindHit(game);
 }
 function afterBuy(game) { G.stats.plays++; G.playsToday++; G.lastGame = game; catGain(GAME_CAT[game]); if (GAME_CAT[game] === 'gamble') G.paydayUsed = true; if (game in G.reg) G.reg[game]++; if (game === 'l') missionHit('lotto'); kindHit(game); bingoCall(); }
@@ -367,9 +426,10 @@ function rollMission() {
   G.mission = { id: m.id, text: m.text, need: m.need, on: m.on, got: 0, done: false, reward: round100(baseLimit() * MISSION_REWARD * (skill('mouser') ? 2 : 1) * (1 + ownStat('mission') / 100)) };
 }
 // ── 주간 의뢰 · 라이벌 ──
+// 사례 = 그 주 목표의 QUEST.reward(옷 · 피규어 덤은 +50%까지)
 function questNew() {
   const prev = G.quest ? G.quest.id : null, q = pick(QUESTS.filter((x) => (x.week || 1) <= G.week && x.id !== prev));
-  G.quest = { id: q.id, who: q.who, text: q.text, on: q.on, need: q.need, got: 0, done: false, reward: round100(baseTarget(G.week) * QUEST.reward * (1 + ownStat('quest') / 100)), gift: null };
+  G.quest = { id: q.id, who: q.who, text: q.text, on: q.on, need: q.need, got: 0, done: false, reward: round100(baseTarget(G.week) * QUEST.reward * (1 + Math.min(50, ownStat('quest')) / 100)), gift: null };
 }
 function questHit(on, n) {
   const q = G.quest; if (!q || q.done || q.on !== on) return;
@@ -446,7 +506,7 @@ const bookDry = (b) => b.left.every((n) => n === 0);   // 당첨이 하나도 �
 // 묶음을 새로 들인다: all이면 전부, 아니면 다 팔렸거나 당첨이 다 나간 것만
 function restockBooks(all) { for (const t of boardTickets()) if (t.book) { const b = G.scratch.books[t.id]; if (all || !b || bookCount(b) === 0 || bookDry(b)) G.scratch.books[t.id] = newBook(t); } }
 function scratchTiers() {
-  return boardTickets().map((t) => Object.assign({}, t, { base: t.price, price: round100(t.price * (G.event === 'sale' ? 0.8 : 1) * (con('bulk') ? 0.7 : 1)), lock: Math.max(0, t.need - G.scratch.stamps), left: t.book ? bookCount(G.scratch.books[t.id]) : null }));
+  return boardTickets().map((t) => Object.assign({}, t, { base: t.price, price: round100(t.price * Math.min(G.event === 'sale' ? 0.8 : 1, con('bulk') ? 0.7 : 1)), lock: Math.max(0, t.need - G.scratch.stamps), left: t.book ? bookCount(G.scratch.books[t.id]) : null }));
 }
 // 한 번 뽑을 때 등급별 확률(배수가 낮은 것부터). 운 · 행운의 동전 반영, 「좋은 쪽」 추첨은 넣기 전
 function scratchBase(t) {
@@ -464,17 +524,26 @@ function scratchOdds(tierIdx) {
   const t = boardTickets()[tierIdx], rows = scratchBase(t), n = scratchRolls();
   const lose = Math.max(0, 1 - rows.reduce((a, r) => a + r.p, 0)); let acc = lose, prev = Math.pow(lose, n);
   for (const r of rows) { acc += r.p; const c = Math.pow(Math.min(1, acc), n); r.pn = c - prev; prev = c; }
-  return { win: 1 - Math.pow(lose, n), rows, left: t.book ? bookCount(G.scratch.books[t.id]) : null, of: t.book ? t.book.n : null };
+  let win = 1 - Math.pow(lose, n);
+  // 운 감쇠: 기대 당첨금(배수 합)이 맨 값의 knee배를 넘으면 넘는 몫은 slope만 남긴다(등급 비율은 그대로 두고 전체를 깎는다)
+  const b = t.book ? G.scratch.books[t.id] : null, cnt0 = b ? bookCount(b) : 0;
+  const raw = t.table ? t.table.reduce((a, x) => a + x[0] * x[1], 0) : (cnt0 ? t.book.prizes.reduce((a, x, i) => a + x[0] * b.left[i], 0) / cnt0 : 0);
+  const now = rows.reduce((a, r) => a + r.pn * r.mult, 0), over = raw > 0 ? now / raw : 1, eff = over <= SCRATCH_CAP.knee ? over : SCRATCH_CAP.knee + (over - SCRATCH_CAP.knee) * SCRATCH_CAP.slope;
+  let k = over > 0 ? eff / over : 1; if (win * k > SCRATCH_CAP.max) k = SCRATCH_CAP.max / win;
+  const capped = k < 0.999, cap = eff;
+  if (capped) { for (const r of rows) r.pn *= k; win *= k; }
+  return { win, capped, cap, rows, left: t.book ? bookCount(G.scratch.books[t.id]) : null, of: t.book ? t.book.n : null };
 }
-// 한 장의 기대 환수율(대략, 승률 측정용) — 황금 복권 · 보너스 칸 · 잭팟 · 동전 환불까지 넣는다
+// 한 장의 기대 환수율 = 돌아올 돈 ÷ 낸 돈(대략). 황금 복권 · 보너스 칸 · 피버 · 계약 · 잭팟 · 꽝 환불까지 넣는다
 function scratchEV(tierIdx) {
   const o = scratchOdds(tierIdx), t = scratchTiers()[tierIdx], coin = coinNow();
-  let ev = o.rows.reduce((a, r) => a + r.pn * r.mult, 0) * (has('scratcher') ? (awake('scratcher') ? 2.5 : 2) : 1) * (has('goldfoil') ? 1.25 : 1);
   const nb = t.kind === 'pick3';   // 세 칸 긁기에는 보너스 칸이 없다
-  ev *= (G.scratch.nextGold ? GOLD.mult : 1) * (1 + (nb ? 0 : BONUS.x2.p)) * (G.fever > 0 ? FEVER.mult : 1);
+  let ev = o.rows.reduce((a, r) => a + r.pn * r.mult, 0) * (has('goldfoil') ? 1.25 : 1) * (G.scratch.nextGold ? GOLD.mult : 1) * (1 + (nb ? 0 : BONUS.x2.p));
+  ev *= damp((has('scratcher') ? (awake('scratcher') ? 2.5 : 2) : 1) * (G.fever > 0 ? FEVER.mult : 1) * (con('bulk') ? 0.65 : 1) * (con('jackpot') ? 0.8 : 1), DAMP.pay);   // 유물 · 피버 · 계약 배수는 winPay에서 감쇠된다
+  ev *= t.base / t.price;   // 할인받아 샀으면 그만큼 남는다
   const lose = 1 - o.win, freeP = nb ? 0 : BONUS.free.p;
   ev += lose * (freeP + (1 - freeP) * Math.max(has('receipt') ? 0.4 : 0, coin.refund || 0));
-  ev += jackpotChance(t) * G.scratch.pot / t.base;
+  ev += jackpotChance(t) * G.scratch.pot / t.price;
   return ev;
 }
 // 칸 값: 숫자 = 금액, 'J' = 잭팟 무늬, 'x2' · 'free' · 'stamp' = 보너스 칸
@@ -526,21 +595,26 @@ function scratchLayout(kind, base, winMult, mults, bonus) {
   if (bonus) { const free = [0, 1, 2, 3, 4, 5, 6, 7, 8].filter((i) => i !== hit && cells[i] !== 'J'); cells[pick(free)] = bonus; }
   return { cells: cells.map(amt), nums, lucky, hit, pairs: 0 };
 }
-const pityNeed = () => Math.max(2, PITY.need - ownStat('pity'));   // 천장까지 필요한 연속 꽝 수
+// 천장의 높이(연달아 꽝 몇 번이면 보장인가). 0 = 천장이 아직 없다
+function pityNeed() {
+  const lv = skill('ceiling'), cut = ownStat('pity') + (has('mirror') ? PITY.mirror : 0);
+  if (!lv && !cut) return 0;
+  return Math.max(PITY.min, (lv ? PITY.skill[lv - 1] : PITY.base) - cut);
+}
 const jackpotChance = (t) => Math.min(JACKPOT.max, JACKPOT.chance * (t ? t.slot : 1) * luck('s', 0) * (bossIs('feast') ? 2 : 1) * (catLv('lotto') >= 6 ? 1.5 : 1) * (1 + ownStat('jackpot') / 100) * (con('jackpot') ? 3 : 1));
 function scratchBuy(tierIdx) {
   const t = scratchTiers()[tierIdx];
   if (!t || t.lock || G.stamina < 1 || G.money < t.price || (t.book && t.left <= 0)) return null;
-  const rows = scratchBase(t), n = scratchRolls(), S = G.scratch, coin = coinNow();
+  const rows = scratchOdds(tierIdx).rows, S = G.scratch, coin = coinNow();   // 화면에 보이는 그 확률(pn)로 뽑는다
   spend(t.price); G.stamina--;
   const freebie = skill('l_free') && G.freeWeek !== G.week; if (freebie) { G.freeWeek = G.week; G.money += t.price; G.stats.spent -= t.price; G.taxBase += t.price; }
   cnt('scratch'); const tx = META.tix[t.id] || (META.tix[t.id] = { n: 0, best: 0 }); tx.n++;
   let pickRow = null;
-  for (let i = 0; i < n; i++) { let r = rnd(), got = null; for (const row of rows) { r -= row.p; if (r < 0) { got = row; break; } } if (got && (!pickRow || got.mult > pickRow.mult)) pickRow = got; }
+  { let r = rnd(); for (const row of rows) { r -= row.pn; if (r < 0) { pickRow = row; break; } } }
   const jack = rnd() < jackpotChance(t);
-  // 천장: 꽝이 PITY.need번 이어졌으면 이번 장은 가장 작은 당첨을 준다
-  let pity = false;
-  if (!pickRow && !jack && (G.sPity || 0) >= pityNeed()) { const low = rows.filter((r) => r.p > 0).sort((a, b) => a.mult - b.mult)[0]; if (low) { pickRow = low; pity = true; } }
+  // 천장: 꽝이 천장 높이만큼 이어졌으면 이번 장은 가장 작은 당첨을 준다
+  let pity = false; G.sPityBefore = G.sPity || 0;
+  if (!pickRow && !jack && pityNeed() && (G.sPity || 0) >= pityNeed()) { const low = rows.filter((r) => r.p > 0).sort((a, b) => a.mult - b.mult)[0]; if (low) { pickRow = low; pity = true; } }
   const res = { game: 's', tier: t, price: t.price, notes: [], win: !!pickRow || jack, scanned: false, back: 0, payout: 0, unlocked: null, gold: !!S.nextGold, bonus: null, jackpotHit: jack };
   if (freebie) res.notes.push('덤 한 장: 이번 주 첫 복권은 공짜');
   if (!res.win && G.buffs.scanner) {
@@ -568,9 +642,10 @@ function scratchBuy(tierIdx) {
     res.prize = base;
     if (res.gold) { base *= GOLD.mult; res.notes.push(`황금 복권 ×${GOLD.mult}`); }
     if (res.bonus === 'x2') { base *= 2; res.notes.push('보너스 칸 ×2'); }
-    if (has('scratcher')) { const k = awake('scratcher') ? 2.5 : 2; base *= k; res.notes.push(`황금 긁개 ×${k}`); }
-    if (has('scombo') && G.sStreak > 0) { const k = Math.min(5, G.sStreak + 1); base *= k; res.notes.push(`긁기 콤보 ×${k}`); }
-    const w = winPay(base, 's', t.price); res.payout = w.amount; res.notes.push(...w.notes); res.jackpot = w.jackpot;
+    let pre = 1;
+    if (has('scratcher')) { const k = awake('scratcher') ? 2.5 : 2; pre *= k; res.notes.push(`황금 긁개 ×${k}`); }
+    if (has('scombo') && G.sStreak > 0) { const k = Math.min(3, 1 + 0.5 * G.sStreak); pre *= k; res.notes.push(`긁기 콤보 ×${k}`); }
+    const w = winPay(base, 's', t.price, pre); res.payout = w.amount; res.notes.push(...w.notes); res.jackpot = w.jackpot;
     if (res.gold) cnt('gold'); if (w.amount > tx.best) tx.best = w.amount;
     G.sStreak++; G.sPity = 0;
   } else {
@@ -587,7 +662,7 @@ function scratchBuy(tierIdx) {
   G.scratch.stamps += 1 + ownStat('stamp') + (res.bonus === 'stamp' ? 2 : 0); if (res.bonus === 'stamp') res.notes.push('보너스 칸: 도장 +2');
   const opened = boardTickets().filter((x) => x.need > 0 && x.need <= G.scratch.stamps && x.need > G.scratch.stamps - 1 - (res.bonus === 'stamp' ? 2 : 0)).pop(); if (opened) res.unlocked = opened.name;
   S.nextGold = rnd() < GOLD.chance * (coin.gold || 1);
-  afterPlay(res.win, 's'); dblSet(res.payout); save();
+  afterPlay(res.win, 's'); dblSet(res.payout, 's'); save();
   return res;
 }
 // 밤마다 다른 손님이 판에서 사 간다. 1등이 나가면 소식으로 남긴다
@@ -615,8 +690,8 @@ const lottoMaxLines = () => LOTTO_LINES_BY_LV[regLevel('l') - 1] + (has('syndica
 const lottoOpen = () => G.day <= 5;
 const lottoDrawCount = () => 6 + (has('bonusball') ? 1 : 0);
 function lottoBuy(nums, cost) {
-  if (!lottoOpen() || G.stamina < 1 || cost < 100 || G.money < cost || cost > vLimit('l') || G.lotto.lines.length >= lottoMaxLines() || nums.length !== 6) return false;
-  spend(cost); G.stamina--; delete G.buffs.limitbreak;
+  if (!lottoOpen() || cost < 100 || G.money < cost || cost > vLimit('l') || G.lotto.lines.length >= lottoMaxLines() || nums.length !== 6) return false;
+  spend(cost); delete G.buffs.limitbreak;   // 로또는 걸어 두는 것: 체력이 들지 않는다
   G.lotto.lines.push({ nums: nums.slice().sort((a, b) => a - b), cost });
   afterBuy('l'); save(); return true;
 }
@@ -654,11 +729,11 @@ function lottoBaseOdds(match) { const N = G.lotto.pool, d = lottoDrawCount(); re
 const pensionOpen = () => G.day <= 3;
 const pensionMax = () => (regLevel('n') >= 3 ? PENSION_TICKETS : 1);
 function pensionBuy(digits, cost) {
-  if (venueLock('pension') || !pensionOpen() || G.stamina < 1 || cost < 100 || G.money < cost || cost > vLimit('n') || G.pension.tickets.length >= pensionMax()) return false;
-  spend(cost); G.stamina--; delete G.buffs.limitbreak;
+  if (venueLock('pension') || !pensionOpen() || cost < 100 || G.money < cost || cost > vLimit('n') || G.pension.tickets.length >= pensionMax()) return false;
+  spend(cost); delete G.buffs.limitbreak;
   G.pension.tickets.push({ d: digits.slice(), cost }); afterBuy('n'); save(); return true;
 }
-const pensionMatchP = () => Math.min(0.9, 0.1 * luck('n', 0) + (has('wornmachine') ? 0.15 : 0));
+const pensionMatchP = () => Math.min(0.4, 0.1 * damp(luck('n', 0), DAMP.prob) + (has('wornmachine') ? 0.1 : 0));   // 자리마다 맞을 확률(행운은 감쇠, 닳은 추첨기 +10%p, 40%까지)
 function pensionDrawOnce() {
   const first = G.pension.tickets[0].d, p = pensionMatchP(), d = [];
   for (let j = 0; j < 4; j++) {
@@ -679,7 +754,7 @@ function pensionDraw() {
   best.notes = []; best.payout = 0; best.extra = 0;
   const cost = G.pension.tickets.reduce((a, t) => a + t.cost, 0);
   if (best.total > 0) { const w = winPay(best.total, 'n', cost); best.payout = w.amount; best.notes = w.notes; }
-  if (best.daily > 0) { G.pension.daily += best.daily; G.stats.wins++; }
+  if (best.daily > 0) { best.daily = Math.min(best.daily, Math.floor(winCap() / 7 / 100) * 100); (G.pension.list = G.pension.list || []).push({ a: best.daily, d: PENSION_DAYS }); G.pension.daily += best.daily; G.stats.wins++; }
   if (has('sevencharm')) { const k = best.digits.filter((n) => n === 7).length; if (k) best.extra += bonus(cost * k, `칠성 부적(7이 ${k}개)`, best.notes); }
   G.pension.tickets = []; G.pension.known = null;
   return best;
@@ -695,7 +770,8 @@ function pbInfo(bet, amount) {
   const w = pbWeights(); let a = 0, t = 0; for (let i = 0; i < 10; i++) { t += w[i]; if (pbMatch(bet, i)) a += w[i]; }
   const isNum = !isNaN(Number(bet));
   const mult = (isNum ? PB_PAY.num : PB_PAY.side) + (has('streak') ? Math.min(1.5, 0.3 * G.pbStreak) : 0) + (G.event === 'pbfever' ? 0.2 : 0);
-  return { p: boost(a / t, 'p', amount || 0), mult: Math.round(mult * 100) / 100 };
+  const plain = (isNum ? PB_PAY.num : PB_PAY.side) + (G.event === 'pbfever' ? 0.2 : 0), n0 = Array.from({ length: 10 }, (_, i) => i).filter((i) => pbMatch(bet, i)).length / 10;   // 유물 없는 배당 · 맨 확률
+  return { p: boost(a / t, 'p', amount || 0, 0, n0), mult: Math.round(mult * 100) / 100, plain, pre: mult / plain };
 }
 // 등급이 올라야 열리는 내기: 언더/오버는 2등급, 숫자는 3등급
 const pbBetLock = (bet) => { const lv = regLevel('p'); if (bet === 'odd' || bet === 'even') return 0; if (bet === 'under' || bet === 'over') return lv >= 2 ? 0 : 2; return lv >= 3 ? 0 : 3; };
@@ -711,9 +787,9 @@ function pbPlay(bet, amount) {
   res.whites = shuffle(Array.from({ length: 28 }, (_, i) => i + 1)).slice(0, 5);
   const odds = res.whites.filter((n) => n % 2).length, sum = res.whites.reduce((a, b) => a + b, 0);
   if (win) {
-    let base = Math.floor(amount * info.mult);
-    if (has('sumodd') && sum % 2) { base = Math.floor(base * 1.3); res.notes.push('주판알: 합이 홀 +30%'); }
-    const p = winPay(base, 'p', amount); res.payout = p.amount; res.notes.push(...p.notes); res.jackpot = p.jackpot; G.pbStreak++;
+    const base = Math.floor(amount * info.plain); let pre = info.pre;   // 연승 팔찌 · 주판알은 감쇠되는 배수 쪽으로
+    if (has('sumodd') && sum % 2) { pre *= 1.3; res.notes.push('주판알: 합이 홀 +30%'); }
+    const p = winPay(base, 'p', amount, pre); res.payout = p.amount; res.notes.push(...p.notes); res.jackpot = p.jackpot; G.pbStreak++;
   } else {
     if (has('fourtaboo') && res.pb === 4) { G.money += amount; res.back = amount; res.notes.push('죽을 사: 건 돈 환급'); }
     else { const r = lossRefund(amount, 'p'); res.back = r.back; res.notes.push(...r.notes); }
@@ -721,7 +797,7 @@ function pbPlay(bet, amount) {
   }
   if (has('sevencharm') && res.pb === 7) res.payout += bonus(amount, '칠성 부적', res.notes);
   if (has('allsame') && (odds === 5 || odds === 0)) res.payout += bonus(amount * 8, '홀짝 통일', res.notes);
-  afterPlay(win, 'p', amount); dblSet(res.payout); save();
+  afterPlay(win, 'p', amount); dblSet(res.payout, 'p'); save();
   return res;
 }
 
@@ -743,7 +819,8 @@ const condFactor = (c) => (c > 0 ? 1.4 : c < 0 ? 0.7 : 1);
 function raceWeights(mine) {
   return G.race.horses.map((h, i) => h.str * condFactor(h.cond) * (i === mine ? (has('jockey') ? (awake('jockey') ? 1.8 : 1.5) : 1) * (G.buffs.syringe ? 3 : 1) : 1));
 }
-function raceWinP(i, amount) { const w = raceWeights(i); return boost(w[i] / w.reduce((a, b) => a + b, 0), 'h', amount || 0); }
+// 맨 확률 = 말의 힘 · 컨디션 · 도핑 주사까지(매수한 기수와 행운은 감쇠되는 쪽)
+function raceWinP(i, amount) { const w = raceWeights(i), w0 = G.race.horses.map((h, k) => h.str * condFactor(h.cond) * (k === i && G.buffs.syringe ? 3 : 1)), sum = (a) => a.reduce((x, y) => x + y, 0); return boost(w[i] / sum(w), 'h', amount || 0, 0, w0[i] / sum(w0)); }
 function racePlay(mine, amount) {
   if (venueLock('race') || !raceOpen() || G.stamina < 1 || amount < 100 || G.money < amount || amount > vLimit('h')) return null;
   const h = G.race.horses[mine], w = raceWeights(mine), pWin = raceWinP(mine, amount);
@@ -758,15 +835,15 @@ function racePlay(mine, amount) {
   while (left.length) take(wpick(left.map((o) => o.x)));
   res.order = order; res.place = order.indexOf(mine) + 1;
   res.win = res.place === 1 || (res.place === 2 && has('stopwatch'));
-  if (res.place === 2 && has('stopwatch')) res.notes.push('고장 난 스톱워치: 2착도 적중');
+  if (res.place === 2 && has('stopwatch')) res.notes.push('고장 난 스톱워치: 2착 — 배당의 절반');
   if (res.win) {
-    let base = amount * h.odds;
-    if (has('longshot') && h.odds >= 8) { base *= 1.5; res.notes.push('대박 마권 +50%'); }
-    const p = winPay(Math.floor(base), 'h', amount); res.payout = p.amount; res.notes.push(...p.notes); res.jackpot = p.jackpot;
+    const base = amount * h.odds * (res.place === 2 ? 0.5 : 1); let pre = 1;
+    if (has('longshot') && h.odds >= 8) { pre *= 1.5; res.notes.push('대박 마권 +50%'); }
+    const p = winPay(Math.floor(base), 'h', amount, pre); res.payout = p.amount; res.notes.push(...p.notes); res.jackpot = p.jackpot;
   } else if (res.place === 2 && has('photo')) { G.money += amount; res.back = amount; res.notes.push('사진 판독: 2착, 건 돈 환급'); }
   else if (has('lane1') && order[0] === 0) { G.money += amount; res.back = amount; res.notes.push('1번 레인: 건 돈 환급'); }
   else { const r = lossRefund(amount, 'h'); res.back = r.back; res.notes.push(...r.notes); }
-  afterPlay(res.win, 'h', amount); dblSet(res.payout);
+  afterPlay(res.win, 'h', amount); dblSet(res.payout, 'h');
   G.race = makeRace(); save();
   return res;
 }
@@ -779,42 +856,99 @@ const jobWage = (j) => Math.round(workWage() * j.wage / 100) * 100;
 const workCost = () => jobCost(JOBS[0]);
 const workMax = () => (has('parttimer') ? 2 : 1) + (catLv('work') >= 5 ? 1 : 0) + (skill('w_two') ? 1 : 0) + ownStat('workMax') + (con('night') ? 1 : 0);
 const wageBase = (w) => (w <= 5 ? WORK_WAGE + WORK_WAGE_STEP * (w - 1) : (WORK_WAGE + WORK_WAGE_STEP * 4) * Math.pow(weekK(w) / weekK(5), 0.85));   // 6주부터는 판 크기를 따라 오른다
-const workWage = () => Math.round(wageBase(G.week) * (bossIs('bonus') || calIs('chuseok') ? 2 : 1) * (has('wallet') ? (awake('wallet') ? 3 : 2) : 1) * (G.event === 'overtime' ? 2 : 1) * (1 + gritStat() / 100) / 100) * 100;
+const workWage = () => Math.round(wageBase(G.week) * (con('owl') ? 0.5 : 1) * (bossIs('bonus') || calIs('chuseok') ? 2 : 1) * (has('wallet') ? (awake('wallet') ? 3 : 2) : 1) * (G.event === 'overtime' ? 2 : 1) * (1 + gritStat() / 100) / 100) * 100;
 const canWorkJob = (j) => G.works < workMax() && G.stamina >= jobCost(j);
 const canWork = () => jobsOpen().some(canWorkJob);
 // 지금 체력으로 할 수 있는 일 가운데 일당이 가장 큰 것
 const bestJob = () => jobsOpen().filter(canWorkJob).sort((a, b) => b.wage - a.wage)[0] || null;
 // 일을 마친 뒤의 공통 처리(체력 · 횟수 · 숙련 · 도전)
-function jobDone(j) { G.stamina -= jobCost(j); G.works++; cnt('works'); catGain('work'); missionHit('work'); G.workExtra = null; }
+function jobDone(j) { G.stamina -= jobCost(j); G.works++; cnt('works'); catGain('work'); missionHit('work'); G.workExtra = null; raffleGain(1); }
 // 일한다. id를 안 주면 bestJob. 돌려주는 값 = 받은 일당(0 = 못 함). 점심값 복권 · 풍차 적금은 G.workExtra에 적어 화면이 알린다
 function work(id) {
   const j = id ? JOBS.find((x) => x.id === id) : bestJob(); if (!j || catLv('work') < j.lv || !canWorkJob(j)) return 0;
-  const w = jobWage(j); jobDone(j); G.money += w;
+  const w = jobWage(j); jobDone(j); G.money += w; if (j === JOBS[0]) cvsWorked();
   if (skill('m_saving')) { G.saving = (G.saving || 0) + Math.floor(w * 0.3); }
   if (skill('m_lunch')) {   // 가장 싼 긁는 복권 한 장을 덤으로(결과만)
-    const t = scratchTiers()[0], rows = scratchBase(t); let r = rnd(), hit = null; for (const row of rows) { r -= row.p; if (r < 0) { hit = row; break; } }
+    const t = scratchTiers()[0], rows = scratchOdds(0).rows; let r = rnd(), hit = null; for (const row of rows) { r -= row.pn; if (r < 0) { hit = row; break; } }
     const pay = hit ? Math.floor(hit.mult * t.base) : 0; if (pay) { G.money += pay; G.stats.won += pay; G.taxBase += pay; cnt('wins'); }
     G.workExtra = { lunch: pay, name: t.name };
   }
   save(); return w;
 }
+function cvsWorked() { const was = cvsOpen(); G.cvsWorks = (G.cvsWorks || 0) + 1; if (!was && cvsOpen()) G.cvsJust = true; }   // cvsJust = 방금 매대가 열렸다(화면이 알리고 지운다)
 // ── 편의점의 물건 ── 치트 가운데 지금 쓸 데가 있는 것만 놓는다
-const cvsOpen = () => !!skill('cvspal') || G.week > CVS.week || G.day >= CVS.day;
+const cvsOpen = () => !!skill('cvspal') || (G.cvsWorks || 0) >= CVS.need;   // 편의점 알바를 need번 하면 사장님이 물건을 내준다
+const cvsPrice = (id) => round100(cheatPrice(id) * CVS.markup);
+const cvsLeft = () => Math.max(0, CVS.buy - ((G.cvs && G.cvs.bought) || 0));   // 오늘 매대에서 더 살 수 있는 개수
 const cheatUseful = (id) => (id === 'syringe' ? !venueLock('race') : id === 'remote' || id === 'limitbreak' ? !venueLock('pb') : id === 'digitnote' ? !venueLock('pension') : true);
-function cvsRestock() { const ids = shuffle(CHEATS.filter((c) => cheatUseful(c.id))).map((c) => c.id); const n = venueLock('shop') ? CVS.shelf : CVS.shelfLate; G.cvs = { shelf: ids.slice(0, n), offer: ids.slice(CVS.shelf, CVS.shelf + CVS.offer) }; for (const id of ids.slice(0, CVS.shelf + CVS.offer)) META.seenCheats[id] = META.seenCheats[id] || 1; }
+function cvsRestock() { const ids = shuffle(CHEATS.filter((c) => cheatUseful(c.id))).map((c) => c.id); const n = venueLock('shop') ? CVS.shelf : CVS.shelfLate; G.cvs = { shelf: ids.slice(0, n), offer: ids.slice(CVS.shelf, CVS.shelf + CVS.offer), bought: 0 }; for (const id of ids.slice(0, CVS.shelf + CVS.offer)) META.seenCheats[id] = META.seenCheats[id] || 1; }
 // 편의점 알바를 하고 일당 대신 물건(offer[k])을 받는다. 돌려주는 값 = 받은 치트 id(null = 못 함)
 function workForItem(k) {
   const j = JOBS[0], id = G.cvs && G.cvs.offer[k]; if (!id || !cvsOpen() || !canWorkJob(j) || G.cheats.length >= cheatSlots()) return null;
-  jobDone(j); G.cheats.push(id); G.cvs.offer[k] = null; META.seenCheats[id] = 2; saveMeta(); save(); return id;
+  jobDone(j); cvsWorked(); G.cheats.push(id); G.cvs.offer[k] = null; META.seenCheats[id] = 2; saveMeta(); save(); return id;
 }
 // 편의점 매대에서 산다
 function cvsBuy(k) {
-  const id = G.cvs && G.cvs.shelf[k]; if (!id || !cvsOpen() || con('frugal') || G.cheats.length >= cheatSlots()) return false;
-  const p = cheatPrice(id); if (G.money < p) return false;
-  G.money -= p; G.cvs.shelf[k] = null; G.cheats.push(id); META.seenCheats[id] = 2; saveMeta(); save(); return true;
+  const id = G.cvs && G.cvs.shelf[k]; if (!id || !cvsOpen() || !cvsLeft() || con('frugal') || G.cheats.length >= cheatSlots()) return false;
+  const p = cvsPrice(id); if (G.money < p) return false;
+  G.money -= p; G.cvs.shelf[k] = null; G.cvs.bought = (G.cvs.bought || 0) + 1; G.cheats.push(id); META.seenCheats[id] = 2; raffleGain(1); saveMeta(); save(); return true;
 }
 
 // ── 슬롯머신 ── 한 판에 SLOT.spins번. 번마다 따로 추첨한다
+// ── 시장 골목: 먹거리 · 경품 추첨 ──
+const food = () => (G.food = G.food || { n: 0, luck: 0, pay: 0 });
+const foodDef = (id) => FOODS.find((f) => f.id === id);
+const foodPrice = (id) => round100(foodDef(id).price * K());
+const mealsMax = () => ALLEY.meals;
+const foodLock = (id) => venueLock('food') || (food().n >= mealsMax() ? '배가 부르다' : G.money < foodPrice(id) ? '돈 부족' : '');
+// 사 먹는다. k = 고른 것(달고나 모양 · 떡볶이 맵기). 돌려주는 값: { ok, fish, triple, bonus, digits, lost, gain: [글…] }
+function eat(id, k) {
+  const f = foodDef(id); if (!f || foodLock(id) || (f.opts && !f.opts[k])) return null;
+  const F = food(), price = foodPrice(id), res = { id, price, ok: true, gain: [] };
+  spend(price); F.n++; cnt('meals');
+  const tot = { luck: 0, pay: 0, stamp: 0 };
+  const add = (o, mul) => { tot.luck += (o.luck || 0) * mul; tot.pay += (o.pay || 0) * mul; tot.stamp += (o.stamp || 0) * mul; };
+  if (f.fill) {
+    res.fish = [0, 1, 2].map(() => wpick(f.fill.map((x) => x.w)));
+    res.triple = res.fish.every((x) => x === res.fish[0]);
+    for (const i of res.fish) add(f.fill[i], res.triple ? 2 : 1);
+  } else if (f.opts) {
+    const o = f.opts[k]; res.opt = k; res.ok = rnd() < o.p;
+    if (res.ok) add(o, 1);
+    else if (f.failStamina) { res.lost = Math.min(G.stamina, f.failStamina); G.stamina -= res.lost; }
+  } else if (f.bonus) {
+    res.bonus = rnd() < f.bonus; G.stamina += res.bonus ? 2 : 1;
+    const d = ri(10); res.digits = res.bonus ? [d, d, d] : [d, d, (d + 1 + ri(9)) % 10];
+    res.gain.push(`체력 +${res.bonus ? 2 : 1}`);
+  }
+  if (tot.luck) { F.luck = Math.round((F.luck + tot.luck) * 100) / 100; res.gain.push(`오늘 행운 +${Math.round(tot.luck * 100)}%`); }
+  if (tot.pay) { F.pay = Math.round((F.pay + tot.pay) * 100) / 100; res.gain.push(`오늘 당첨금 +${Math.round(tot.pay * 100)}%`); }
+  if (tot.stamp) { G.scratch.stamps += tot.stamp; res.gain.push(`도장 +${tot.stamp}`); }
+  res.ticket = raffleGain(1);
+  save(); return res;
+}
+// 경품 응모권 — 시장 골목이 열려 있을 때만 쌓인다
+function raffleGain(n) { if (venueLock('raffle')) return 0; G.raffle = (G.raffle || 0) + n; return n; }
+const raffleSpins = () => Math.floor((G.raffle || 0) / ALLEY.raffle);   // 지금 돌릴 수 있는 횟수
+const raffleOdds = () => { const w = RAFFLE.map((b) => (b.id === 'white' ? b.w / luck() : b.w)), t = w.reduce((a, b) => a + b, 0); return RAFFLE.map((b, i) => ({ ball: b, p: w[i] / t })); };
+const raffleCash = (b) => round100(b.cash * 1000 * K());
+function raffleDraw() {
+  if (venueLock('raffle') || !raffleSpins()) return null;
+  G.raffle -= ALLEY.raffle; cnt('raffle');
+  const b = RAFFLE[wpick(raffleOdds().map((o) => o.p))], res = { ball: b.id, name: b.name, prize: b.prize, text: b.text || '', cash: 0 };
+  let cash = 0;
+  if (b.cheat) {
+    if (G.cheats.length < cheatSlots()) { const c = pick(CHEATS.filter((x) => cheatUseful(x.id))); G.cheats.push(c.id); META.seenCheats[c.id] = 2; saveMeta(); res.cheat = c.id; res.text = `치트 「${c.name}」`; }
+    else cash = raffleCash(b);
+  } else if (b.cash) cash = raffleCash(b);
+  if (cash) { G.money += cash; G.stats.won += cash; G.taxBase += cash; res.cash = cash; }
+  if (b.stamina) G.stamina += b.stamina;
+  if (b.scrip) res.scrip = gainScrip(b.scrip);
+  if (b.id === 'gold') cnt('raffleGold');
+  save(); return res;
+}
+
+// ── 번화가: 슬롯머신 ──
 const slotOdds = () => SLOT.table.map(([mult, p], i) => ({ mult, p: boost(p, 'z', 0), sym: SLOT.sym[i], name: SLOT.names[i] }));
 const slotEV = () => slotOdds().reduce((a, o) => a + o.mult * o.p, 0);
 function slotPlay(amount) {
@@ -833,7 +967,7 @@ function slotPlay(amount) {
   }
   res.win = res.payout > 0;
   if (!res.win) { const r = lossRefund(amount, 'z'); res.back = r.back; res.notes.push(...r.notes); }
-  afterPlay(res.win, 'z', amount); dblSet(res.payout); save();
+  afterPlay(res.win, 'z', amount); dblSet(res.payout, 'z'); save();
   return res;
 }
 
@@ -863,7 +997,7 @@ function bjEnd() {
   else { const r = lossRefund(b.amount, 'b'); res.back = r.back; res.notes.push(...r.notes); }
   G.bj = null;
   if (out === 'push') { G.stats.plays++; G.playsToday++; G.reg.b++; bingoCall(); } else afterPlay(res.win, 'b', b.amount);
-  dblSet(res.payout); save();
+  dblSet(res.payout, 'b'); save();
   return { state: b, res };
 }
 
@@ -931,7 +1065,7 @@ function buyEstate(id) {
   const e = ESTATE.find((x) => x.id === id), p = e ? estatePrice(id) : 0; if (!e || venueLock('estate') || estateOwn(id) || G.money < p) return false;
   G.money -= p; (G.estate = G.estate || []).push(id); META.items[id] = 1; catGain('invest', 5); save(); return true;
 }
-const estateIncome = () => Math.round(ESTATE.reduce((a, e) => a + (!estateOwn(e.id) ? 0 : (e.wage ? workWage() : 0) + (e.income ? round100(estateUnit() * e.income) : 0)), 0) * (1 + eyeStat() / 100) * (catLv('invest') >= 6 ? 1.25 : 1) / 100) * 100;
+const estateIncome = () => Math.round((con('owl') ? 0.5 : 1) * ESTATE.reduce((a, e) => a + (!estateOwn(e.id) ? 0 : (e.wage ? workWage() : 0) + (e.income ? round100(estateUnit() * e.income) : 0)), 0) * (1 + eyeStat() / 100) * (catLv('invest') >= 6 ? 1.25 : 1) / 100) * 100;
 // 몰아 긁기(자동 긁기 기계): 같은 복권을 남은 체력 · 돈 · 장수만큼 사서 한꺼번에 긁는다
 function scratchBatch(tierIdx) {
   if (!estateOwn('machine')) return null;
@@ -961,18 +1095,21 @@ function rollReturn(a) {
   if (a.pump) { const pump = a.pump * ((G && G.relics.includes('whale')) ? 3 : 1); const r = rnd(); if (r < pump) return 0.8 + rnd() * 1.2; if (r < pump + a.dump) return -(0.45 + rnd() * 0.3); }
   return Math.max(-0.6, a.drift + a.vol * gauss());
 }
-const marketCap = () => vLimit('m') * MARKET_CAP_MULT * (catLv('invest') >= 5 ? 1.5 : 1);
+const marketCap = () => Math.max(vLimit('m') * MARKET_CAP_MULT, Math.floor(Math.max(0, G.money) * INVEST_SHARE / 100) * 100) * (catLv('invest') >= 5 ? 1.5 : 1);   // 포지션 하나의 한도: 기본 한도 쪽과 가진 돈의 몫 가운데 큰 쪽
 const assetLock = (id) => (regLevel('m') >= ASSET_LV[id] ? 0 : ASSET_LV[id]);
 // 포지션이 오늘 밤 받을 등락률(유물 포함). dir: 1 롱, -1 숏
 function posReturn(dir, raw) {
   let r = raw * dir;
-  if (has('pumpcrew') && dir > 0) r += 0.04;
+  if (has('pumpcrew') && dir > 0) r += 0.015;
+  if (has('stoploss') && r < 0) r *= 0.7;   // 손절 로봇: 손실 −30%
   if (has('leverage')) r *= 2;
-  if (has('stoploss')) r = Math.max(-0.05, r);
   if (has('shortseller') && dir < 0 && r > 0) r *= 1.5;
   if (r > 0) r *= 1 + eyeStat() / 100;   // 안목: 이익이 날 때만
-  return Math.max(-1, r);
+  return Math.max(-0.3, Math.min(0.3, r));   // 상한가 · 하한가: 하루에 ±30%까지
 }
+// 증권가 찌라시: 날마다 종목 하나(MARKET_TIP.real 확률로 참). G.market.tip = { id, dir, real }
+function marketTipNew() { const open = ASSETS.filter((x) => !assetLock(x.id)), a = pick(open.length ? open : ASSETS), real = rnd() < MARKET_TIP.real, up = G.market.a[a.id].next >= 0; G.market.tip = { id: a.id, dir: (up === real) ? 1 : -1, real }; }
+const marketTip = () => (venueLock('market') ? null : G.market.tip || null);
 function marketHints() {      // { id: 'up' | 'down' | 'top' } — 유물이 있을 때만
   const out = {};
   if (has('newspaper')) for (const a of ASSETS) out[a.id] = G.market.a[a.id].next >= 0 ? 'up' : 'down';
@@ -980,8 +1117,8 @@ function marketHints() {      // { id: 'up' | 'down' | 'top' } — 유물이 있
   return out;
 }
 function marketOpen(id, dir, amount) {
-  if (venueLock('market') || assetLock(id) || G.market.pos[id] || G.stamina < 1 || amount < 100 || G.money < amount || amount > marketCap()) return false;
-  spend(amount); G.stamina--; delete G.buffs.limitbreak;
+  if (venueLock('market') || assetLock(id) || G.market.pos[id] || amount < 100 || G.money < amount || amount > marketCap()) return false;
+  spend(amount); delete G.buffs.limitbreak;   // 거래소는 돈을 묶는 곳: 체력이 들지 않는다
   G.market.pos[id] = { dir, cost: amount, value: Math.floor(amount * (1 - (catLv('invest') >= 4 ? 0 : MARKET_FEE))) };
   G.playsToday++; G.reg.m++; catGain('invest'); save(); return true;
 }
@@ -1005,32 +1142,33 @@ function marketNight() {
 }
 
 // ── 내 방 ──
+const lifeLock = (it) => (it && it.wk && G.week < it.wk ? `${it.wk}주차부터` : '');   // 살림 물건의 주차 잠금
 function buyRoom(id) {
-  const it = ROOM.find((r) => r.id === id); if (!it || venueLock('room') || it.tier > G.house || G.room.includes(id) || G.money < it.price) return false;
+  const it = ROOM.find((r) => r.id === id); if (!it || venueLock('room') || it.tier > G.house || lifeLock(it) || G.room.includes(id) || G.money < it.price) return false;
   G.money -= it.price; G.room.push(id); META.items[id] = 1;
   if (it.stat.stamina) G.stamina += it.stat.stamina;
   save(); return true;
 }
 
 function buyHouse() {
-  const nx = HOUSES[G.house + 1]; if (!nx || venueLock('room') || G.money < nx.price) return false;
+  const nx = HOUSES[G.house + 1]; if (!nx || venueLock('room') || lifeLock(nx) || G.money < nx.price) return false;
   G.money -= nx.price; G.house++; META.items[nx.id] = 1; save(); return true;
 }
 
 function buyFashion(id) {
-  const it = FASHION.find((f) => f.id === id); if (!it || venueLock('room') || G.fashion.includes(id) || G.money < it.price) return false;
+  const it = FASHION.find((f) => f.id === id); if (!it || venueLock('room') || lifeLock(it) || G.fashion.includes(id) || G.money < it.price) return false;
   G.money -= it.price; G.fashion.push(id); META.items[id] = 1; save(); return true;
 }
 const carIndex = () => CARS.findIndex((c) => c.id === G.car);
 function buyCar(id) {
-  const i = CARS.findIndex((c) => c.id === id), it = CARS[i]; if (!it || venueLock('room') || i <= carIndex() || G.money < it.price) return false;
+  const i = CARS.findIndex((c) => c.id === id), it = CARS[i]; if (!it || venueLock('room') || lifeLock(it) || i <= carIndex() || G.money < it.price) return false;
   const before = maxStamina();
   G.money -= it.price; G.car = id; META.items[id] = 1; G.stamina = Math.max(0, G.stamina + maxStamina() - before); save(); return true;
 }
 
 // ── 세금 ──
 const taxDays = () => (G.week >= 4 ? [2, 5] : G.week >= 2 ? [2] : []);
-const taxRate = () => (G.week <= 5 ? TAX_RATE[G.week - 1] : TAX_RATE_MAX) * (bossIs('audit') ? 2 : 1) * (con('owl') ? 2 : 1) * (has('glasswallet') ? 2 : 1) * (1 - Math.min(0.6, ownStat('taxCut') / 100)) * (has('ledger') ? 0.5 : 1) * (1 - Math.min(0.5, charm() * 0.015));
+const taxRate = () => (G.week <= 5 ? TAX_RATE[G.week - 1] : TAX_RATE_MAX) * (bossIs('audit') ? 2 : 1) * (has('glasswallet') ? 2 : 1) * (1 - Math.min(0.6, ownStat('taxCut') / 100)) * (has('ledger') ? 0.5 : 1) * (1 - Math.min(0.5, charm() * 0.015));
 function payTax() {
   const base = Math.max(0, G.taxBase), rate = taxRate(), due = Math.floor(base * rate / 100) * 100, paid = Math.min(G.money, due);
   G.money -= paid; G.taxBase = 0; G.taxYear = (G.taxYear || 0) + paid;
@@ -1038,51 +1176,183 @@ function payTax() {
 }
 
 // ── 문방구 뽑기판 ──
-const punchPrice = () => 1000 * K();
-function punchNew() {
-  const cells = []; for (const p of PUNCH.prizes) for (let i = 0; i < p.n; i++) cells.push(p.id);
-  while (cells.length < PUNCH.cells) cells.push('');
-  G.punch = { week: G.week, cells: shuffle(cells), open: Array(PUNCH.cells).fill(0), today: 0 };   // open: 0 닫힘 · 1 내가 · 2 남이
+// ── 뽑기방: 쿠지판 ── 한 주에 판 여럿. G.kuji = { week, series(이번 주 피규어 시리즈), today(오늘 뜯은 칸), boards: { id: { cells, open } } }, open: 0 닫힘 · 1 내가 · 2 남이
+const kuji = () => { if (!G.kuji) kujiNew(); return G.kuji; };   // 옛 저장에는 없다
+const kujiDef = (bid) => KUJI.boards.find((b) => b.id === bid);
+const kujiPrice = (bid) => round100(kujiDef(bid).price * KUJI.unit * weekUnit());
+const kujiDaily = () => KUJI.daily + (catLv('lotto') >= 4 ? 1 : 0) + ownStat('punch');
+const figSeriesOpen = () => FIG_SERIES.filter((x) => !x.need || !venueLock(x.need));
+function kujiNew() {
+  const ser = figSeriesOpen(), boards = {};
+  for (const b of KUJI.boards) { if (b.need && venueLock(b.need)) continue;
+    const cells = []; for (const p of b.prizes) for (let i = 0; i < p.n; i++) cells.push(p.id);
+    while (cells.length < b.cells) cells.push('');
+    boards[b.id] = { cells: shuffle(cells), open: Array(b.cells).fill(0) }; }
+  G.kuji = { week: G.week, series: ser[(G.week - 1) % ser.length].id, today: 0, boards };
 }
 // 남은 칸 수와 상품별 남은 수
-function punchLeft() {
-  const P = G.punch, left = {}; let closed = 0;
-  P.cells.forEach((id, i) => { if (!P.open[i]) { closed++; if (id) left[id] = (left[id] || 0) + 1; } });
+function kujiLeft(bid) {
+  const B = G.kuji.boards[bid], left = {}; let closed = 0; if (!B) return { closed: 0, left };
+  B.cells.forEach((id, i) => { if (!B.open[i]) { closed++; if (id) left[id] = (left[id] || 0) + 1; } });
   return { closed, left };
 }
-const punchDaily = () => PUNCH.daily + (catLv('lotto') >= 4 ? 1 : 0) + ownStat('punch');
-const punchLock = () => venueLock('punch') || (G.punch.today >= punchDaily() ? '오늘은 다 뜯었다' : punchLeft().closed === 0 ? '다 뜯긴 판' : G.money < punchPrice() ? '돈 부족' : '');
-function punchPull(i) {
-  const P = G.punch; if (punchLock() || P.open[i]) return null;
-  const price = punchPrice(); spend(price); P.today++; P.open[i] = 1;
-  const pr = PUNCH.prizes.find((x) => x.id === P.cells[i]) || null;
-  const res = { game: 'k', price, prize: pr, payout: 0, notes: [], win: !!pr };
-  if (pr && pr.mult) { const w = winPay(pr.mult * price, 'k', price); res.payout = w.amount; res.notes.push(...w.notes); }
-  if (pr && pr.stamina) G.stamina += pr.stamina;
-  if (pr && pr.stamp) G.scratch.stamps += pr.stamp;
-  afterPlay(res.win, 'k'); dblSet(res.payout); save();
+const kujiLock = (bid) => venueLock('punch') || (!G.kuji.boards[bid] ? '이번 주에는 안 걸렸다' : G.kuji.today >= kujiDaily() ? '오늘은 다 뜯었다' : kujiLeft(bid).closed === 0 ? '다 뜯긴 판' : G.money < kujiPrice(bid) ? '돈 부족' : '');
+// 상품 하나를 준다. res.got = 받은 것의 글, res.payout = 받은 현금
+function kujiAward(pr, price, res) {
+  if (pr.mult) { const w = winPay(pr.mult * price, 'k', price); res.payout += w.amount; res.notes.push(...w.notes); res.got.push('+' + w.amount.toLocaleString('ko-KR') + '원'); }
+  if (pr.stamina) { G.stamina += pr.stamina; res.got.push(`체력 +${pr.stamina}`); }
+  if (pr.stamp) { G.scratch.stamps += pr.stamp; res.got.push(`도장 +${pr.stamp}`); }
+  if (pr.scrip) { gainScrip(pr.scrip); res.got.push(`암표 +${pr.scrip}`); }
+  if (pr.fig) { const pool = FIGURES.filter((f) => f.s === G.kuji.series && f.rar === pr.fig), f = pick(pool), g = gainFig(f.id); res.fig = f.id; res.got.push(`피규어 「${f.name}」` + (g.dup ? ` — 이미 있다. 가게가 ${g.dup.toLocaleString('ko-KR')}원에 되사 갔다` : '')); }
+  if (pr.pack) { const o = packCards(pr.pack, pick(CARD_SERIES).id); res.cards = (res.cards || []).concat(o); res.got.push(`카드 ${o.length}장`); }
+  if (pr.cheat) { if (G.cheats.length < cheatSlots()) { const c = pick(CHEATS.filter((x) => cheatUseful(x.id))); G.cheats.push(c.id); META.seenCheats[c.id] = 2; res.got.push(`치트 「${c.name}」`); } else { gainScrip(1); res.got.push('치트 칸이 가득 — 암표 +1'); } }
+  if (pr.relic) { const id = G.relics.length < relicSlots() ? rollRelics(1, { c: 60, r: 35, l: 5 })[0] : null; if (id) { gainRelic(id); res.relic = id; res.got.push(`유물 「${relicDef(id).name}」`); } else { gainScrip(4); res.got.push('유물 칸이 가득 — 암표 +4'); } }
+}
+function kujiPull(bid, i) {
+  const B = G.kuji.boards[bid], b = kujiDef(bid); if (kujiLock(bid) || B.open[i]) return null;
+  const price = kujiPrice(bid); spend(price); G.kuji.today++; B.open[i] = 1; cnt('kuji');
+  const pr = b.prizes.find((x) => x.id === B.cells[i]) || null;
+  const res = { game: 'k', board: bid, price, prize: pr, payout: 0, notes: [], got: [], win: !!pr };
+  if (pr) kujiAward(pr, price, res);
+  if (kujiLeft(bid).closed === 0) { res.last = true; res.lastGot = []; const keep = res.got; res.got = res.lastGot; kujiAward(b.last, price, res); res.got = keep; cnt('lastone'); }
+  afterPlay(res.win, 'k'); dblSet(res.payout, 'k'); saveMeta(); save();
   return res;
 }
-// 밤마다 동네 애들이 몇 칸 뜯어 간다
-function punchNight() {
-  const P = G.punch; if (!P || venueLock('punch')) return [];
-  const had = punchLeft().left.p1 || 0;
-  const closed = shuffle(P.cells.map((_, i) => i).filter((i) => !P.open[i])).slice(0, PUNCH.night);
-  for (const i of closed) P.open[i] = 2;
-  const now = punchLeft();
-  if (had && !now.left.p1) return ['뽑기판: 1등을 동네 애가 뽑아 갔다'];
-  if (now.left.p1 && now.closed <= 20) return [`뽑기판: ${now.closed}칸 남았는데 1등이 아직 있다`];
-  return [];
+// 밤마다 다른 손님이 판마다 몇 칸 뜯어 간다(마지막 KUJI.keep칸은 남긴다)
+function kujiNight() {
+  if (!G.kuji || venueLock('punch')) return [];
+  const out = [];
+  for (const b of KUJI.boards) { const B = G.kuji.boards[b.id]; if (!B) continue;
+    const top = b.prizes[0], had = kujiLeft(b.id).left[top.id] || 0;
+    const closed = shuffle(B.cells.map((_, i) => i).filter((i) => !B.open[i])), n = Math.max(0, Math.min(KUJI.night, closed.length - KUJI.keep));
+    for (const i of closed.slice(0, n)) B.open[i] = 2;
+    const now = kujiLeft(b.id);
+    if (had && !now.left[top.id]) out.push(`뽑기방 ${b.name}: ${top.name}을 다른 손님이 뽑아 갔다`);
+    else if (now.left[top.id] && now.closed <= b.cells * 0.4) out.push(`뽑기방 ${b.name}: ${now.closed}칸 남았는데 ${top.name}이 아직 있다`);
+    else if (now.closed && now.closed <= KUJI.keep) out.push(`뽑기방 ${b.name}: ${now.closed}칸 남았다. 다 뜯으면 라스트원 상`);
+  }
+  return out;
+}
+// ── 뽑기방: 피규어 ── 이번 판에 가진 것은 G.figs, 본 적 있는 것은 META.figs
+const figDef = (id) => FIGURES.find((f) => f.id === id);
+const figFull = (sid) => FIGURES.filter((f) => f.s === sid).every((f) => (G.figs || []).includes(f.id));
+function gainFig(id) {
+  const f = figDef(id); G.figs = G.figs || []; META.figs = META.figs || {}; META.figs[id] = (META.figs[id] || 0) + 1; cnt('figs');
+  if (G.figs.includes(id)) { const dup = round100(FIG_SELL[f.rar] * KUJI.unit * weekUnit()); G.money += dup; G.taxBase += dup; return { dup }; }
+  G.figs.push(id); return {};
+}
+// ── 뽑기방: 카드 ── G.cards = { own: { id: 장수 }, idx: { id: 시세 }, prev: 어제 시세, stock: { 팩: 남은 재고 }, boxWeek, rumor: { id, dir, real, known }, singles: [id | null], wants: [{ id, days }] }
+const cardDef = (id) => CARDS.find((c) => c.id === id);
+function cardsState() {
+  if (!G.cards) { const idx = {}; for (const c of CARDS) idx[c.id] = 1; G.cards = { own: {}, idx, prev: Object.assign({}, idx), stock: {}, boxWeek: 0, rumor: null, singles: [], wants: [] }; cardsRestock(); }
+  return G.cards;
+}
+const cardValue = (id) => Math.max(10, Math.round(CARD_VAL[cardDef(id).rar] * weekUnit() * cardsState().idx[id] / 10) * 10);   // 지금 시세
+const cardSellPrice = (id) => Math.max(10, Math.floor(cardValue(id) * CARD_MKT.sell / 10) * 10);
+const cardBuyPrice = (id) => Math.ceil(cardValue(id) * CARD_MKT.buy / 10) * 10;
+const cardWantPrice = (id) => Math.floor(cardValue(id) * CARD_MKT.want / 10) * 10;
+const cardOwn = (id) => cardsState().own[id] || 0;
+const cardMove = (id) => { const C = cardsState(); return C.idx[id] / (C.prev[id] || 1) - 1; };   // 어제보다 얼마나 움직였나
+const cardsWorth = () => Object.keys(cardsState().own).reduce((a, id) => a + cardSellPrice(id) * cardOwn(id), 0);
+const packDefC = (pid) => CARD_PACKS.find((x) => x.id === pid);
+const cardPackPrice = (pid) => round100(packDefC(pid).price * weekUnit());
+const cardPackLeft = (pid) => (packDefC(pid).weekly ? (cardsState().boxWeek === G.week ? 0 : 1) : (cardsState().stock[pid] || 0));
+// 하루치 진열: 팩 재고 · 소문 · 낱장 · 구함
+function cardsRestock() {
+  const C = G.cards; for (const pk of CARD_PACKS) if (!pk.weekly) C.stock[pk.id] = pk.stock;
+  const rare = CARDS.filter((c) => c.rar !== 'C'), rc = rare[wpick(rare.map((c) => ({ R: 6, S: 3, U: 1 })[c.rar]))];
+  C.rumor = { id: rc.id, dir: rnd() < 0.65 ? 1 : -1, real: rnd() < CARD_MKT.rumorTrue, known: null };
+  C.singles = [rc.id].concat(shuffle(rare.filter((c) => c.id !== rc.id)).slice(0, CARD_MKT.single - 1).map((c) => c.id));
+  C.wants = (C.wants || []).map((w) => ({ id: w.id, days: w.days - 1 })).filter((w) => w.days > 0);
+  if (C.wants.length < 2 && rnd() < 0.6) { const c = CARDS[wpick(CARDS.map((x) => ({ C: 4, R: 4, S: 2, U: 0.5 })[x.rar]))]; if (!C.wants.some((w) => w.id === c.id)) C.wants.push({ id: c.id, days: CARD_MKT.wantDays }); }
+}
+// 밤: 시세가 움직인다(소문이 참이면 그대로, 헛소문이면 반대로 조금)
+function cardsNight() {
+  if (!G.cards || venueLock('punch')) return [];
+  const C = G.cards, M = CARD_MKT, out = [], lerp = (a) => a[0] + rnd() * (a[1] - a[0]);
+  C.prev = Object.assign({}, C.idx);
+  for (const c of CARDS) C.idx[c.id] *= Math.exp(M.drift + M.pull * (1 - C.idx[c.id]) + M.vol[c.rar] * gauss());
+  const r = C.rumor;
+  if (r) { const up = r.dir > 0; C.idx[r.id] = C.prev[r.id] * (r.real ? lerp(up ? M.up : M.down) : (up ? 0.85 : 1.15));
+    out.push(`뽑기방 시세: 「${cardDef(r.id).name}」 ` + (r.real ? (up ? '급등' : '급락') : '— 소문은 헛소문이었다')); }
+  for (const c of CARDS) C.idx[c.id] = Math.max(M.min, Math.min(M.max, C.idx[c.id]));
+  cardsRestock();
+  return out;
+}
+// 일요일 밤: 한 주의 시즌이 끝난다. 남은 카드는 가게가 시세의 CARD_MKT.clear배에 정리하고, 시세와 재고가 처음으로 돌아간다. 돌려주는 값 = 받은 돈
+function cardsSeasonEnd() {
+  if (!G.cards) return 0;
+  const C = G.cards; let total = 0;
+  for (const id of Object.keys(C.own)) total += Math.floor(cardValue(id) * CARD_MKT.clear / 10) * 10 * C.own[id];
+  C.own = {}; for (const c of CARDS) { C.idx[c.id] = 1; C.prev[c.id] = 1; } C.wants = []; cardsRestock();
+  if (total > 0) cardGain(total);
+  return total;
+}
+// 팩 하나를 뜯어 나온 카드 id들(가진 카드에 더한다)
+function packCards(pid, sid) {
+  const pk = packDefC(pid), C = cardsState(), out = [];
+  const draw = (slot, s) => { const w = CARD_SLOT[slot], rars = Object.keys(w), rar = rars[wpick(rars.map((k) => w[k]))]; return pick(CARDS.filter((c) => c.s === s && c.rar === rar)).id; };
+  for (let k = 0; k < pk.cards; k++) out.push(pk.mix ? draw('mix', pick(CARD_SERIES).id) : draw(k < pk.cards - pk.rare ? 'common' : 'rare', sid));
+  for (const id of out) { C.own[id] = (C.own[id] || 0) + 1; META.cards = META.cards || {}; META.cards[id] = (META.cards[id] || 0) + 1; if (cardDef(id).rar === 'U') cnt('cardU'); }
+  cnt('packs');
+  return out;
+}
+const cardPackLock = (pid) => venueLock('punch') || (cardPackLeft(pid) <= 0 ? (packDefC(pid).weekly ? '이번 주는 팔렸다' : '오늘은 다 팔렸다') : G.money < cardPackPrice(pid) ? '돈 부족' : '');
+// 팩을 산다. 돌려주는 값: { price, cards: [id…] } (박스는 기본 팩 packs개, 슈퍼 레어 이상이 없으면 마지막 장을 바꿔 준다)
+function packBuy(pid, sid) {
+  const pk = packDefC(pid), C = cardsState(); if (cardPackLock(pid)) return null;
+  const price = cardPackPrice(pid); spend(price);
+  if (pk.weekly) C.boxWeek = G.week; else C.stock[pid]--;
+  let cards = [];
+  if (pk.packs) { for (let k = 0; k < pk.packs; k++) cards = cards.concat(packCards('std', sid));
+    if (!cards.some((id) => 'SU'.includes(cardDef(id).rar))) { const last = cards[cards.length - 1], s = pick(CARDS.filter((c) => c.s === sid && c.rar === 'S')).id; C.own[last]--; if (!C.own[last]) delete C.own[last]; C.own[s] = (C.own[s] || 0) + 1; META.cards[s] = (META.cards[s] || 0) + 1; cards[cards.length - 1] = s; } }
+  else cards = packCards(pid, sid);
+  raffleGain(1); saveMeta(); save();
+  return { price, cards };
+}
+function cardTake(id, n) { const C = cardsState(); C.own[id] -= n; if (C.own[id] <= 0) delete C.own[id]; }
+function cardGain(amount) { G.money += amount; G.taxBase += amount; G.stats.won += amount; }
+// 가게에 판다(n장). 팔수록 그 카드 시세가 눌린다
+function cardSell(id, n) {
+  n = Math.min(n || 1, cardOwn(id)); if (n <= 0 || venueLock('punch')) return 0;
+  let total = 0; for (let k = 0; k < n; k++) { total += cardSellPrice(id); G.cards.idx[id] = Math.max(CARD_MKT.min, G.cards.idx[id] * (1 - CARD_MKT.press)); }
+  cardTake(id, n); cardGain(total); cnt('cardSold', n); save(); return total;
+}
+// 진열된 낱장을 산다
+function cardBuySingle(k) {
+  const C = cardsState(), id = C.singles[k]; if (!id || venueLock('punch')) return null;
+  const p = cardBuyPrice(id); if (G.money < p) return null;
+  spend(p); C.singles[k] = null; C.own[id] = (C.own[id] || 0) + 1; C.idx[id] = Math.min(CARD_MKT.max, C.idx[id] * (1 + CARD_MKT.press)); save(); return id;
+}
+// 「구함」에 넘긴다
+function cardWantSell(k) {
+  const C = cardsState(), w = C.wants[k]; if (!w || !cardOwn(w.id)) return 0;
+  const p = cardWantPrice(w.id); cardTake(w.id, 1); C.wants.splice(k, 1); cardGain(p); cnt('cardSold'); save(); return p;
+}
+const cardSetReady = (sid) => CARDS.filter((c) => c.s === sid).every((c) => cardOwn(c.id) > 0);
+const cardSetPrice = (sid) => Math.floor(CARDS.filter((c) => c.s === sid).reduce((a, c) => a + cardValue(c.id), 0) * CARD_MKT.setMult / 100) * 100;
+// 한 시리즈 열 장을 한 묶음으로 넘긴다(값의 setMult배 + 암표)
+function cardSetSell(sid) {
+  if (!cardSetReady(sid)) return 0;
+  const p = cardSetPrice(sid); for (const c of CARDS.filter((x) => x.s === sid)) cardTake(c.id, 1);
+  cardGain(p); gainScrip(CARD_MKT.setScrip); cnt('cardSet'); saveMeta(); save(); return p;
+}
+// 커뮤니티 눈팅: 체력을 써서 오늘 소문이 참인지 안다
+function cardResearch() {
+  const C = cardsState(); if (!C.rumor || C.rumor.known != null || G.stamina < CARD_MKT.research) return null;
+  G.stamina -= CARD_MKT.research; C.rumor.known = C.rumor.real; save(); return C.rumor.real;
 }
 // ── 따블 승부 ── 방금 딴 돈을 반반에 건다
-function dblSet(payout) { G.dbl = payout > 0 && !venueLock('double') ? { amount: payout, n: 0 } : null; }
+function dblSet(payout, game) { G.dbl = payout > 0 && GAME_CAT[game] === 'gamble' && payout * 2 <= winCap() && !venueLock('double') ? { amount: payout, n: 0 } : null; }   // 따블은 도박의 것   // 두 배가 한 방 상한을 넘으면 걸 수 없다
+const dblP = () => Math.min(DOUBLE.cap, DOUBLE.p + (skill('g_dbl') ? 0.05 : 0) + ownStat('dbl') / 100);   // 이길 확률(상한 DOUBLE.cap)
 const dblMax = () => DOUBLE.max + (catLv('gamble') >= 3 ? 1 : 0) + ownStat('dblMax');
 function dblPlay() {
   const d = G.dbl; if (!d || d.n >= dblMax() || G.money < d.amount) return null;
-  const win = rnd() < DOUBLE.p + (skill('g_dbl') ? 0.05 : 0) + ownStat('dbl') / 100, stake = d.amount; d.n++;
+  const win = rnd() < dblP(), stake = d.amount; d.n++;
   if (win) { G.money += stake; G.taxBase += stake; G.stats.won += stake; d.amount = stake * 2; if (d.amount > G.stats.best) G.stats.best = d.amount; if (d.n >= 3) cnt('dbl3'); }
   else { G.money -= stake; G.taxBase -= stake; G.dbl = null; }
-  save(); return { win, stake, total: win ? stake * 2 : 0, n: d.n, more: win && d.n < dblMax() };
+  const more = win && d.n < dblMax() && d.amount * 2 <= winCap(); if (win && !more) G.dbl = null;
+  save(); return { win, stake, total: win ? stake * 2 : 0, n: d.n, more };
 }
 // ── 패자부활 추첨 ── 일요일 밤, 응모권 한 장씩
 function secondDraw() {
@@ -1111,7 +1381,7 @@ function yabawiFinal(i) {
   const y = G.yabawi, r = y && y.round; if (!r || r.pick == null || i === r.shown) return null;
   const win = i === r.ball, res = { game: 'y', win, ball: r.ball, pick: i, amount: r.amount, payout: 0, notes: [] };
   if (win) { const w = winPay(Math.round(r.amount * YABAWI.pay), 'y', r.amount); res.payout = w.amount; res.notes.push(...w.notes); }
-  y.done = true; y.round = null; afterPlay(win, 'y'); dblSet(res.payout); save();
+  y.done = true; y.round = null; afterPlay(win, 'y'); dblSet(res.payout, 'y'); save();
   return res;
 }
 // ── 주간 빙고 ──
@@ -1160,7 +1430,7 @@ function rollRelics(n, weights, exclude) {
 }
 const shopDiscount = () => (has('coupon') ? 0.75 : 1) * (skill('haggle') ? 0.9 : 1) * (G.event === 'blackfriday' ? 0.7 : 1) * (bossIs('pricey') ? 1.5 : 1) * (calIs('rainy') ? 0.8 : calIs('blackfri') ? 0.6 : 1) * (1 - Math.min(0.3, charm() / 100));
 const relicPrice = (id) => round100(RARITY[relicDef(id).rar].price * priceScale() * shopDiscount());
-const cheatPrice = (id) => round100(cheatDef(id).price * priceScale() * shopDiscount());
+const cheatPrice = (id) => round100(cheatDef(id).price * K() * shopDiscount());   // 치트는 효과가 판 크기를 따라 커지니 값도 그대로 따른다
 const relicSell = (id) => SCRIP.sell[relicDef(id).rar] || 1;   // 암표
 const rerollPrice = () => ((has('coupon') && G.shop.rerolls === 0) ? 0 : SCRIP.reroll + G.shop.rerolls - (has('coupon') ? 1 : 0));   // 암표
 // ── 암시장: 팩 ── 하루 SHOP_PACKS개가 놓인다. 사면 그 자리에서 뜯고(G.shop.open), 나온 것 가운데 고른다
@@ -1223,7 +1493,8 @@ function buyCheat(i) {
   const p = cheatPrice(id); if (G.money < p) return false;
   G.money -= p; G.shop.cheats[i] = null; G.cheats.push(id); META.seenCheats[id] = 2; saveMeta(); save(); return true;
 }
-function sellRelic(id) { const p = relicSell(id); if (!dropRelic(id)) return 0; G.scrip = (G.scrip || 0) + p; save(); return p; }
+function sellRelic(id) { if (id === 'greedpot' && G.potGift > 0) return 0;   // 이번 주 돈을 받았으면 못 판다
+  const p = relicSell(id); if (!dropRelic(id)) return 0; G.scrip = (G.scrip || 0) + p; save(); return p; }
 function cheatBlock(id) {
   const c = cheatDef(id);
   if (cheatsBlocked()) return '단속 중';
@@ -1261,10 +1532,11 @@ function endDay() {
   if (G.day === TOTO.day) { const d = totoDraw(); if (d) rep.steps.push(d); }
   if (taxDays().includes(G.day)) { const t = payTax(); if (t.base > 0 && t.rate > 0) rep.steps.push(t); }
   if (G.day === 6) {
+    const cardClear = cardsSeasonEnd(); if (cardClear) rep.steps.push({ kind: 'saving', amount: cardClear, label: '뽑기방 시즌 정리 — 남은 카드를 가게가 사 갔다' });
     let sold = 0; for (const id of Object.keys(G.market.pos)) sold += marketClose(id);
     const sec = secondDraw(); if (sec) rep.steps.push(sec);
     const rv = rivalEnd(); if (rv) rep.steps.push(rv);
-    if (con('frugal') && G.money > 0) { const amt = Math.floor(Math.min(G.money * 0.1, baseTarget(G.week) * 0.2) / 100) * 100; if (amt > 0) { G.money += amt; rep.steps.push({ kind: 'saving', amount: amt, label: '절약 서약의 덤' }); } }
+    if (con('frugal') && G.money > 0) { const amt = Math.floor(Math.min(Math.max(0, G.money - ((G.bank && G.bank.debt) || 0)) * 0.1, baseTarget(G.week) * 0.08) / 100) * 100; if (amt > 0) { G.money += amt; rep.steps.push({ kind: 'saving', amount: amt, label: '절약 서약의 덤' }); } }
     if (G.saving > 0) { const amt = Math.floor(G.saving * 1.5 / 100) * 100; G.money += amt; G.saving = 0; rep.steps.push({ kind: 'saving', amount: amt }); }
     // 돈이 모자라면 예금에서 알아서 빠져나간다
     let fromSave = 0; if (G.bank && G.bank.deposit > 0 && G.money < target()) { fromSave = Math.min(G.bank.deposit, target() - G.money); G.bank.deposit -= fromSave; G.money += fromSave; }
@@ -1295,7 +1567,7 @@ function endDay() {
     if (G.money > META.bestMoney) META.bestMoney = G.money;
     saveMeta(); save(); return rep;
   }
-  G.scratch.news = booksNight().concat(punchNight());
+  G.scratch.news = booksNight().concat(kujiNight(), cardsNight());
   G.day++; startDay(); morningIncome();
   G.phase = 'morning';
   if (G.money > META.bestMoney) { META.bestMoney = G.money; saveMeta(); }
@@ -1331,7 +1603,7 @@ function callTake(id) {
   const L = baseLimit(), t0 = weekTarget(); let msg = '';
   if (id === 'advance') { G.money += L * 5; G.tNextAdd = (G.tNextAdd || 0) + L * 7; msg = `${(L * 5).toLocaleString('ko-KR')}원을 받았다. 다음 주 목표가 늘었다.`; }
   else if (id === 'defer') { G.tMult = (G.tMult || 1) * 0.85; const cut = t0 - weekTarget(); G.tNextAdd = (G.tNextAdd || 0) + round100(cut * 1.6); msg = `이번 주 목표가 ${cut.toLocaleString('ko-KR')}원 줄었다. 다음 주에 더 얹힌다.`; }
-  else if (id === 'pawn') { const r = pick(G.relics); dropRelic(r); G.tMult = (G.tMult || 1) * 0.7; msg = `「${relicDef(r).name}」을 맡겼다. 이번 주 목표 −30%.`; }
+  else if (id === 'pawn') { const r = pick(G.relics); dropRelic(r); G.tMult = (G.tMult || 1) * 0.85; msg = `「${relicDef(r).name}」을 맡겼다. 이번 주 목표 −15%.`; }
   else if (id === 'coin') { const win = rnd() < 0.5; G.tMult = (G.tMult || 1) * (win ? 0.75 : 1.25); msg = win ? '앞면! 이번 주 목표 −25%.' : '뒷면… 이번 주 목표 +25%.'; }
   else if (id === 'overtime') { G.stamina += 3; G.overtime = true; msg = '오늘 체력 +3. 내일은 힘들 것이다.'; }
   else if (id === 'tipoff') { G.money -= L * 2; addLottoKnown(2); msg = '이번 주 당첨 번호: ' + G.lotto.known.join(', '); }

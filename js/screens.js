@@ -179,10 +179,28 @@ function infoColumn(withSched) {
       h('div', { class: 'kv' }, h('span', null, G.money >= t ? '남는 돈' : '모자란 돈'), h('b', { class: G.money >= t ? 'plus' : 'minus' }, wonC(Math.abs(G.money - t)))),
       h('div', { class: 'kv' }, h('span', null, '상환까지'), h('b', null, G.day === 6 ? '오늘 밤' : (6 - G.day) + '일')),
       tonight || taxNote ? h('div', { class: 'hint hot' }, [tonight, taxNote].filter(Boolean).join(' · ')) : null),
-    withSched
+    withSched && chancePanel() ? chancePanel() : withSched
       ? h('div', { class: 'panel sched' }, h('div', { class: 'lbl' }, '이번 주 일정'),
         [[2, '수 밤', taxDays().includes(2) ? `세금 ${Math.round(taxRate() * 100)}%` : null], [3, '목 밤', '연금복권 추첨'], [4, '금 밤', G.toto && G.toto.slips.length ? `토토 결과 ${G.toto.slips.length}장` : null], [5, '토 밤', '로또 추첨' + (taxDays().includes(5) ? ' · 세금' : '')], [6, '금 · 토 · 일', '경마장'], [6, '일 밤', G.second ? `패자부활 ${G.second}장` : null], [6, '일 밤', '목표 상환']].filter((x) => x[2] && G.day <= x[0]).map(([d, a, b]) => h('div', { class: 'kv' + (G.day > d ? ' gone' : (a === '금 · 토 · 일' ? G.day >= 4 : G.day === d) ? ' today' : '') }, h('span', null, a), h('b', null, b))))
       : h('div', { class: 'panel statp' }, h('div', { class: 'lbl' }, '내 스탯'), h('div', { class: 'stat-grid' }, STATS.map(([k, name, desc]) => h('div', { class: 'kv', tip: `<div class="tt-name">${name}</div><div class="tt-desc">${desc}</div>` }, h('span', null, name), h('b', null, stats[k]))))));
+}
+// 오늘의 기회: 정보가 있는 가게들의 「지금 볼 만한 것」을 거리에 꺼내 둔다(잊고 지나치지 않게). [{ cat, html, go }]
+function chances() {
+  const out = [];
+  if (!venueLock('market')) { const t = marketTip(); if (t) out.push({ cat: 'invest', html: `찌라시 · ${assetDef(t.id).name} <b class="${t.dir > 0 ? 'up' : 'dn'}">${t.dir > 0 ? '▲' : '▼'}</b>`, go: () => go('market') }); }
+  if (!venueLock('punch')) {
+    const C = cardsState(), r = C.rumor, kj = kuji();
+    if (r) out.push({ cat: 'lotto', html: `카드 · ${cardDef(r.id).name} <b class="${r.dir > 0 ? 'up' : 'dn'}">${r.dir > 0 ? '▲' : '▼'}</b>` + (cardOwn(r.id) ? ` · ${cardOwn(r.id)}장 있음` : ''), go: () => go('punch', 'board') });
+    const hot = KUJI.boards.filter((b) => kj.boards[b.id]).map((b) => ({ b, L: kujiLeft(b.id) })).filter((x) => x.L.closed > 0 && (x.L.closed <= KUJI.keep || (x.L.left[x.b.prizes[0].id] && x.L.closed <= x.b.cells * 0.6))).sort((p, q) => p.L.closed - q.L.closed)[0];
+    if (hot) out.push({ cat: 'lotto', html: `쿠지 ${hot.b.name} ${hot.L.closed}칸` + (hot.L.left[hot.b.prizes[0].id] ? ` · <b>${hot.b.prizes[0].name} 남음</b>` : ' · <b>라스트원</b>'), go: () => { ST.kujiBoard = hot.b.id; go('punch', 'kuji'); } });
+  }
+  const bt = scratchTiers().map((t, i) => ({ t, i })).filter((x) => x.t.book && !x.t.lock).map((x) => ({ t: x.t, b: G.scratch.books[x.t.id] })).filter((x) => x.b && x.b.left[0] > 0 && bookCount(x.b) <= x.t.book.n * 0.5).sort((p, q) => bookCount(p.b) - bookCount(q.b))[0];
+  if (bt) out.push({ cat: 'lotto', html: `${bt.t.name} ${bookCount(bt.b)}장 · <b>1등 남음</b>`, go: () => go('scratch') });
+  return out.slice(0, 4);
+}
+function chancePanel() {
+  const list = chances(); if (!list.length) return null;
+  return h('div', { class: 'panel chances' }, h('div', { class: 'lbl' }, '오늘의 기회'), list.map((c) => { const b = h('button', { class: 'chance c-' + c.cat }, h('span', { html: c.html }), h('i', null, '→')); b.onclick = () => { if (BUSY) return; SFX.click(); c.go(); }; return b; }));
 }
 function stuckBar() { return stuck() ? h('div', { class: 'hub-alert' }, h('span', null, '돈도 체력도 떨어졌다.'), loanLeft() > 0 ? btn('사채를 쓴다', '', loanBox) : null, G.day < 6 ? btn('주말까지 넘긴다', 'main', () => runNight(true)) : btn('결산하러 간다', 'main', () => runNight())) : null; }
 // 메인 화면 = 내 방
@@ -197,26 +215,44 @@ SCREENS.hub = (root) => {
     act('숙련 · 테크트리', '', growBox),
     G.quest ? act(['동네 사람들', G.quest.done ? null : h('i', { class: 'qp' }, `${G.quest.got}/${G.quest.need}`)], '', townBox) : null,
     h('div', { class: 'lbl' }, '살림'),
-    act(`가구 ${G.room.length}/${ROOM.length}`, '', () => go('life', 'furn')), act(`옷장 ${G.fashion.length}/${FASHION.length}`, '', () => go('life', 'wear')), act(G.car ? [spr('sprites', 'cars', G.car, 32, 32, () => ico('life', 'carkey', 0.5)), ' ' + CARS[carIndex()].name] : '차 없음', 'withico', () => go('life', 'car')), act(`이사 · ${hs.name}`, '', () => go('life', 'move')));
+    act(`가구 ${G.room.length}/${ROOM.length}`, '', () => lifeBox('furn')), act(`옷장 ${G.fashion.length}/${FASHION.length}`, '', () => lifeBox('wear')), act(G.car ? [spr('sprites', 'cars', G.car, 32, 32, () => ico('life', 'carkey', 0.5)), ' ' + CARS[carIndex()].name] : '차 없음', 'withico', () => lifeBox('car')), act(`이사 · ${hs.name}`, '', () => lifeBox('move')));
   root.append(h('div', { class: 'hub home' }, infoColumn(false), h('div', { class: 'col hub-mid' }, scene), right));
   const sb = stuckBar(); if (sb) root.append(sb);
   const tonight = G.day === 3 ? '오늘 밤 연금복권 추첨' : G.day === 5 ? '오늘 밤 로또 추첨' : G.day === 6 ? `오늘 밤 ${wonS(target())}원 상환` : '내일로 넘어간다';
   // 아랫줄 오른쪽: 거리로 나간다(체력이 남았으면 주 행동) · 하루 마치기(체력을 다 썼으면 주 행동, 강조)
   CTX = () => { const done = G.stamina <= 0 || stuck(); const out = btn('거리로 나간다 →', done ? '' : 'main', () => go('street')); out.dataset.act = 'street'; const b = btn('하루 마치기', done ? 'main focus' : '', endDayAsk); b.dataset.act = 'end'; b._tip = `<div class="tt-name">하루 마치기</div><div class="tt-desc">${tonight}</div>`; return h('div', { class: 'ctx-row' }, out, b); };
-  if (G.phase === 'weekintro') weekIntro(); else if (G.phase === 'morning') morning();
+  // 주가 시작될 때: 처음 보는 이야기 컷신이 있으면 먼저 튼다
+  if (G.phase === 'weekintro') cpSave();   // 장의 첫 주면 여기서 적어 둔다(실패하면 이리로 돌아온다)
+  if (G.phase === 'weekintro') { if (STORY[G.week] && !META.story[G.week] && !$('#overlay .cut-layer')) { META.story[G.week] = 1; saveMeta(); cutOverlay(STORY[G.week](), weekIntro); } else if (!$('#overlay .cut-layer')) weekIntro(); } else if (G.phase === 'morning') morning();
   hubCoach();
 };
 // 거리 = 가게들
 SCREENS.street = (root, page) => {
   syncST();
   if (page) ST.page = page;
-  if (venueLock('downtown')) ST.page = 'town';
+  if (venueLock('downtown') && ST.page === 'down') ST.page = 'town';
   // 거리 둘: 동네 거리 · 번화가(사채를 갚은 뒤 열린다)
   const dl = venueLock('downtown');
   // 아랫줄 오른쪽: 집으로(체력이 0이면 강조해서 눈에 띄게)
   CTX = () => { const b = btn('집으로', G.stamina <= 0 ? 'main focus' : '', () => go('hub')); b.dataset.act = 'home'; b._tip = `<div class="tt-name">집으로</div><div class="tt-desc">${G.stamina <= 0 ? '체력을 다 썼다. 집에서 하루를 마친다.' : `남은 체력 ${G.stamina}`}</div>`; return b; };
-  // 거리 바꾸기는 열두째 칸에
-  const gate = (to) => { const c = h('button', { class: 'vcard gate' + (dl && to === 'down' ? ' locked' : '') }, to === 'down' && !dl && downtownNew() ? h('i', { class: 'nbadge' }, 'N') : null, h('i', { class: 'gate-sign' }, to === 'down' ? '번화가 →' : '← 동네'), h('div', { class: 'vc-name' }, to === 'down' ? '번화가로' : '동네 거리로'), h('div', { class: 'vc-sub' }, to === 'down' ? (dl || '판이 큰 가게들') : '복권방 · 편의점')); c.onclick = () => { if (BUSY) return; if (to === 'down' && dl) { SFX.deny(); toast('번화가: ' + dl); return; } SFX.click(); go('street', to); }; c._tip = `<div class="tt-name">${VENUES.downtown.name}</div><div class="tt-desc">${VENUES.downtown.new}</div>`; return c; };
+  // 거리 바꾸기는 열두째 칸에(다른 두 거리로 가는 단추 둘)
+  const PAGES = [['town', '동네 거리', '복권방 · 편의점'], ['alley', '시장 골목', '먹거리 · 경품 추첨'], ['down', '번화가', '판이 큰 가게들']];
+  const gates = () => { const at = PAGES.findIndex((p) => p[0] === ST.page);
+    return h('div', { class: 'vcard gates' }, PAGES.map(([to, name, sub], k) => { if (k === at) return null; const lock = to === 'down' ? dl : '';
+      const b = h('button', { class: 'gate-btn' + (lock ? ' locked' : '') }, to === 'down' && !dl && downtownNew() ? h('i', { class: 'nbadge' }, 'N') : null, to === 'alley' && raffleSpins() > 0 && !venueLock('raffle') ? h('i', { class: 'dot' }) : null, h('b', null, k < at ? '← ' + name : name + ' →'), h('span', null, lock || (to === 'alley' && G.raffle > 0 ? `응모권 ${G.raffle}장` : sub)));
+      b.onclick = () => { if (BUSY) return; if (lock) { SFX.deny(); toast(name + ': ' + lock); return; } SFX.click(); go('street', to); };
+      if (to === 'down') b._tip = `<div class="tt-name">${VENUES.downtown.name}</div><div class="tt-desc">${VENUES.downtown.new}</div>`;
+      return b; })); };
+  const lots = (cards) => { while (cards.length < 11) cards.push(h('div', { class: 'vcard lot' }, h('i', { class: 'lot-sign' }, '임대'), h('div', { class: 'vc-sub' }, '곧 문을 연다'))); cards.push(gates()); return cards; };
+  if (ST.page === 'alley') {
+    const F = food();
+    const cards = [venueCard({ id: 'raffle', spr: 'stalls4', icon: 'raffle', draw: () => h('i', { class: 'mini-slot' }, '추첨'), name: '경품 추첨소', sub: `응모권 <b>${G.raffle || 0}</b>장`, cost: `${ALLEY.raffle}장에 한 번`, dot: raffleSpins() > 0, off: raffleSpins() > 0 ? '' : '응모권이 모자라다', go: raffleBox })];
+    for (const f of FOODS) { const lock = foodLock(f.id); cards.push(venueCard({ id: 'food', spr: 'stalls4', icon: f.id, draw: () => h('i', { class: 'mini-slot' }, f.name.slice(0, 3)), name: f.name, sub: f.sub, cost: `${won(foodPrice(f.id))} · ${F.n}/${mealsMax()}끼`, off: venueLock('food') ? '' : lock, go: () => foodBox(f.id) })); }
+    root.append(h('div', { class: 'hub' }, infoColumn(true), h('div', { class: 'vgrid six' }, lots(cards))));
+    const sb3 = stuckBar(); if (sb3) root.append(sb3);
+    hubCoach();
+    return;
+  }
   if (ST.page === 'down') {
     ST.downSeen = G.week;
     const T = G.toto;
@@ -227,33 +263,122 @@ SCREENS.street = (root, page) => {
     ];
     cards.push(venueCard({ id: 'estate', spr: 'stalls', icon: 'realtor', icoB: 'life', name: '부동산', sub: estateIncome() ? `아침마다 +${wonS(estateIncome())}원` : '가게 · 건물', cost: '체력 안 듦', go: () => go('estate') }));
     cards.push(venueCard({ id: 'bank', spr: 'stalls', icon: 'taxoffice', icoB: 'ui', name: '은행', sub: G.bank && G.bank.debt ? `빚 ${wonS(G.bank.debt)}원` : G.bank && G.bank.deposit ? `예금 ${wonS(G.bank.deposit)}원` : `신용 ${bank().credit}단계`, cost: '체력 안 듦', go: () => go('bank') }));
-    while (cards.length < 11) cards.push(h('div', { class: 'vcard lot' }, h('i', { class: 'lot-sign' }, '임대'), h('div', { class: 'vc-sub' }, '곧 문을 연다')));
-    cards.push(gate('town'));
-    root.append(h('div', { class: 'hub' }, infoColumn(true), h('div', { class: 'vgrid six' }, cards)));
+    root.append(h('div', { class: 'hub' }, infoColumn(true), h('div', { class: 'vgrid six' }, lots(cards))));
     const sb2 = stuckBar(); if (sb2) root.append(sb2);
     return;
   }
   const tiers = scratchTiers();
-  const pl = G.punch ? punchLeft() : { closed: 0, left: {} };
+  const kj = kuji();
   const grid = h('div', { class: 'vgrid six' },
     venueCard({ id: 'scratch', icon: 'scratch', name: '긁는 복권', sub: `${tiers.filter((x) => !x.lock).length}/${tiers.length}종 · 도장 ${G.scratch.stamps}개`, cost: '체력 1', go: () => go('scratch') }),
     venueCard({ id: 'pb', icon: 'powerball', name: '파워볼', sub: `단골 ${regLevel('p')}등급 · ${wonS(vLimit('p'))}원까지`, cost: '체력 1', go: () => go('pb') }),
-    venueCard({ id: 'lotto', icon: 'lotto', name: '로또', sub: `토 밤 추첨 · ${G.lotto.lines.length}/${lottoMaxLines()}줄`, cost: '체력 1', off: lottoOpen() ? '' : '일요일은 쉰다', go: () => go('lotto') }),
-    venueCard({ id: 'pension', icon: 'pension', name: '연금복권', sub: `목 밤 추첨 · ${G.pension.tickets.length}/${pensionMax()}장`, cost: '체력 1', off: pensionOpen() ? '' : '다음 주에 판다', go: () => go('pension') }),
+    venueCard({ id: 'lotto', icon: 'lotto', name: '로또', sub: `토 밤 추첨 · ${G.lotto.lines.length}/${lottoMaxLines()}줄`, cost: '체력 안 듦', off: lottoOpen() ? '' : '일요일은 쉰다', go: () => go('lotto') }),
+    venueCard({ id: 'pension', icon: 'pension', name: '연금복권', sub: `목 밤 추첨 · ${G.pension.tickets.length}/${pensionMax()}장`, cost: '체력 안 듦', off: pensionOpen() ? '' : '다음 주에 판다', go: () => go('pension') }),
     venueCard({ id: 'race', icon: 'horse', name: '경마장', sub: `금 · 토 · 일 · 단골 ${regLevel('h')}등급`, cost: '체력 1', off: raceOpen() ? '' : '금요일에 연다', go: () => go('race') }),
-    venueCard({ id: 'punch', spr: 'stalls2', icon: 'punch', draw: () => h('i', { class: 'mini-punch' }), name: '뽑기판', sub: `${pl.closed}칸 · 1등 ${pl.left.p1 ? '있음' : '없음'}`, cost: `오늘 ${G.punch ? G.punch.today : 0}/${punchDaily()}칸`, off: G.punch && G.punch.today >= punchDaily() ? '오늘은 다 뜯었다' : '', go: () => go('punch') }),
-    (() => { const j = bestJob() || jobsOpen().slice(-1)[0]; return venueCard({ id: 'job', icon: 'job', name: jobsOpen().length > 1 ? '일자리 · 편의점' : cvsOpen() ? '편의점' : '편의점 알바', sub: `<b class="plus">+${won(jobWage(j))}</b>` + (jobsOpen().length > 1 ? ` · ${j.name}` : ''), cost: `체력 ${jobCost(j)} · 오늘 ${G.works}/${workMax()}`, off: cvsOpen() ? '' : G.works >= workMax() ? '오늘은 했다' : !canWork() ? '체력 부족' : '', go: () => (jobsOpen().length > 1 || cvsOpen() ? jobBox() : doWork()), dot: cvsOpen() && G.cvs && G.cvs.shelf.some(Boolean) && ST.cvsDay !== G.week * 10 + G.day }); })(),
+    venueCard({ id: 'punch', spr: 'stalls2', icon: 'punch', draw: () => h('i', { class: 'mini-punch' }), name: '뽑기방', sub: '쿠지 · 카드 · 피규어', cost: `쿠지 ${kj.today}/${kujiDaily()}칸`, dot: !venueLock('punch') && ST.gachaDay !== G.week * 10 + G.day, go: () => { ST.gachaDay = G.week * 10 + G.day; go('punch'); } }),
+    (() => { const j = bestJob() || jobsOpen().slice(-1)[0]; return venueCard({ id: 'job', icon: 'job', name: jobsOpen().length > 1 ? '일자리 · 편의점' : cvsOpen() ? '편의점' : '편의점 알바', sub: `<b class="plus">+${won(jobWage(j))}</b>` + (jobsOpen().length > 1 ? ` · ${j.name}` : cvsOpen() ? '' : ` · 매대까지 ${CVS.need - (G.cvsWorks || 0)}번`), cost: `체력 ${jobCost(j)} · 오늘 ${G.works}/${workMax()}`, off: cvsOpen() ? '' : G.works >= workMax() ? '오늘은 했다' : !canWork() ? '체력 부족' : '', go: () => (jobsOpen().length > 1 || cvsOpen() ? jobBox() : doWork()), dot: cvsOpen() && G.cvs && cvsLeft() > 0 && G.cvs.shelf.some(Boolean) && ST.cvsDay !== G.week * 10 + G.day }); })(),
     venueCard({ id: 'shop', icon: 'market', name: '암시장', sub: '유물 · 치트', cost: '체력 안 듦', badge: ST.shopDay !== G.week * 10 + G.day, go: () => go('shop') }),
     venueCard({ id: 'omikuji', spr: 'stalls', icon: 'omikuji', icoB: 'life', name: '운세 뽑기', sub: `하루 한 번 · ${won(omikujiCost())}`, cost: '체력 안 듦', off: G.omikujiDone ? '오늘은 뽑았다' : G.money < omikujiCost() ? '돈 부족' : '', go: omikuji }),
     venueCard({ id: 'yabawi', spr: 'stalls2', icon: 'yabawi', draw: () => h('i', { class: 'mini-cups' }, h('i'), h('i'), h('i')), name: '야바위', sub: G.yabawi ? `맞히면 ${YABAWI.pay}배` : '가끔 나온다', cost: '체력 안 듦', dot: !!(G.yabawi && !G.yabawi.done), off: !G.yabawi ? '오늘은 안 나왔다' : G.yabawi.done ? '판을 접었다' : '', go: yabawiBox }),
     venueCard({ id: 'loan', icoB: 'market', icon: 'loan', name: '사채 사무실', sub: G.loan.owed ? `빚 ${wonS(G.loan.owed)}원` : `${wonS(loanLeft())}원까지`, cost: '체력 안 듦', off: loanLeft() <= 0 ? '이번 주 한도 끝' : '', go: loanBox }),
-    gate('down'));
+    gates());
   root.append(h('div', { class: 'hub' }, infoColumn(true), grid));
   const sb = stuckBar(); if (sb) root.append(sb);
   hubCoach();
 };
 // 번화가에 이번 주 새로 연 가게가 있고 아직 안 가 봤다
 const downtownNew = () => ST.downSeen !== G.week && ['downtown', 'slot', 'toto', 'bj', 'estate', 'bank'].some((id) => UNLOCK_WEEK[id] === G.week);
+// 경품 추첨소: 응모권 한 장에 추첨기를 한 번 돌린다
+const BALL_ORDER = ['gold', 'red', 'blue', 'green', 'white'];
+function raffleBox() {
+  const mach = h('div', { class: 'rf-mach' }, h('i', { class: 'rf-drum' }), h('i', { class: 'rf-arm' }), h('i', { class: 'rf-tray' })), out = h('div', { class: 'rf-out' }), log = h('div', { class: 'rf-log' }), foot = h('div', { class: 'row center' }), table = h('div', { class: 'ptable' });
+  const prizeText = (o) => (o.ball.cash && !o.ball.cheat ? won(raffleCash(o.ball)) + (o.ball.scrip ? ` · 암표 ${o.ball.scrip}` : '') : o.ball.cheat ? '치트 하나' : o.ball.text ? o.ball.text.replace('꽝. ', '') : '');
+  function drawTable() { table.innerHTML = ''; const odds = raffleOdds(); table.append(...BALL_ORDER.map((id) => { const o = odds.find((x) => x.ball.id === id); return h('div', { class: 'prow' }, h('span', null, h('i', { class: 'rf-ball b-' + id }), ` ${o.ball.prize}`), h('span', { class: 'rf-p' }, prizeText(o)), h('b', null, (o.p * 100).toFixed(o.p < 0.1 ? 1 : 0) + '%')); })); }
+  function drawFoot() { foot.innerHTML = ''; const n = raffleSpins(); foot.append(...[h('span', { class: 'hint' }, `응모권 ${G.raffle || 0}장 · ${ALLEY.raffle}장에 한 번`), btn('닫기', '', () => { closeModal(w); rerender(); }), n > 1 ? btn(`${Math.min(n, 10)}번 한꺼번에`, '', () => spin(Math.min(n, 10))) : null, btn('돌린다', 'main', () => spin(1), n ? '' : '응모권이 모자라다')].filter(Boolean)); }
+  const line = (r) => h('div', { class: 'rf-row' }, h('i', { class: 'rf-ball b-' + r.ball }), h('span', null, r.prize), h('b', { class: r.ball === 'white' ? 'dim-t' : 'plus' }, r.cash ? '+' + won(r.cash) + (r.scrip ? ` · 암표 +${r.scrip}` : '') : r.ball === 'white' ? '꽝' : r.text));
+  async function spin(n) {
+    if (BUSY) return; BUSY = true; foot.innerHTML = ''; out.innerHTML = ''; mach.classList.add('spin'); SFX.tick(); await wait(n > 1 ? 500 : 800); mach.classList.remove('spin');
+    const got = []; for (let i = 0; i < n; i++) { const r = raffleDraw(); if (!r) break; got.push(r); }
+    const best = got.slice().sort((a, b) => BALL_ORDER.indexOf(a.ball) - BALL_ORDER.indexOf(b.ball))[0];
+    if (best) { out.append(h('i', { class: 'rf-ball big pop b-' + best.ball })); SFX.ball(); await wait(260);
+      out.append(h('div', { class: 'rf-res' }, h('b', null, `${best.name} — ${best.prize}`), h('span', null, best.cash ? '+' + won(best.cash) + (best.scrip ? ` · 암표 +${best.scrip}` : '') : best.text)));
+      if (best.ball === 'gold') { SFX.bigwin(); confetti(50); } else if (best.ball === 'white') SFX.lose(); else SFX.win();
+      got.forEach((r) => log.prepend(line(r))); while (log.childNodes.length > 10) log.lastChild.remove(); }
+    BUSY = false; hud(); luckFx(); drawTable(); drawFoot();
+  }
+  const w = modal(h('div', { class: 'raffle' },
+    h('div', { class: 'rf-cols' }, h('div', { class: 'rf-left' }, mach, out), h('div', { class: 'rf-right' }, h('div', { class: 'lbl' }, '공마다 나올 가능성(행운이 높으면 흰 공이 준다)'), table, h('div', { class: 'lbl' }, '나온 공'), log)),
+    h('div', { class: 'hint center' }, `응모권은 시장 골목에서 사 먹을 때, 알바를 할 때, 편의점 매대에서 살 때 한 장씩 생긴다. ${ALLEY.raffle}장을 모으면 한 번 돌린다.`), foot), { title: '경품 추첨소', cls: 'xwide', lock: true });
+  drawTable(); drawFoot();
+}
+// 먹거리 좌판: 사 먹으면 그날 밤까지 가는 버프. 좌판마다 뽑는 법이 다르다
+function foodBox(id) {
+  const f = foodDef(id), body = h('div', { class: 'food-body' }), status = h('div', { class: 'hint center' });
+  const pct = (x) => Math.round(x * 100) + '%';
+  function drawStatus() { const F = food(); status.innerHTML = `오늘 <b>${F.n}/${mealsMax()}끼</b>` + (F.luck ? ` · 행운 +${pct(F.luck)}` : '') + (F.pay ? ` · 당첨금 +${pct(F.pay)}` : '') + ` · 응모권 ${G.raffle || 0}장`; }
+  const off = () => foodLock(id);
+  function menu() {
+    body.innerHTML = ''; const price = foodPrice(id);
+    body.append(h('p', { class: 'p center', html: f.rule }));
+    if (f.fill) body.append(h('div', { class: 'food-opts' }, f.fill.map((x) => h('div', { class: 'food-chip' }, h('b', null, x.name), h('span', null, x.text), h('i', null, x.w + '%')))), h('div', { class: 'row center' }, btn(`한 봉지 · ${won(price)}`, 'main', () => buy(), off())));
+    else if (f.opts) body.append(h('div', { class: 'food-opts' }, f.opts.map((o, k) => h('div', { class: 'scard food-card' }, h('div', { class: 'scard-name' }, o.name), h('div', { class: 'food-p' }, `성공 ${pct(o.p)}`), h('div', { class: 'food-g' }, o.luck ? `오늘 행운 +${pct(o.luck)}` : `오늘 당첨금 +${pct(o.pay)}`), btn(won(price), 'main', () => buy(k), off())))));
+    else body.append(h('div', { class: 'row center' }, h('i', { class: 'vd-win' }, '? ? ?')), h('div', { class: 'row center' }, btn(`한 캔 · ${won(price)}`, 'main', () => buy(), off())));
+    drawStatus();
+  }
+  async function buy(k) {
+    if (BUSY) return; const r = eat(id, k); if (!r) return;
+    BUSY = true; SFX.buy(); floatText('−' + won(r.price), 'minus'); hud(); body.innerHTML = '';
+    let head = '', good = r.ok;
+    if (r.fish) { const row = h('div', { class: 'food-opts' }); body.append(row);
+      for (const i of r.fish) { await wait(260); SFX.reveal(); row.append(h('div', { class: 'food-chip pop' + (r.triple ? ' hot' : '') }, h('b', null, f.fill[i].name), h('span', null, f.fill[i].text))); }
+      await wait(200); head = r.triple ? `${f.fill[r.fish[0]].name} 셋! 한 봉지 더 — 효과 두 배` : '세 마리를 다 먹었다';
+    } else if (r.digits) { const win = h('i', { class: 'vd-win roll' }, '? ? ?'); body.append(h('div', { class: 'row center' }, win)); SFX.tick(); await wait(600); win.classList.remove('roll'); win.textContent = r.digits.join(' '); if (r.bonus) win.classList.add('hot');
+      head = r.bonus ? '숫자 셋이 같다! 하나 더 나왔다' : '캔 하나가 덜컹 떨어졌다';
+    } else { await wait(420); head = r.ok ? `${f.opts[r.opt].name} 성공!` : f.fail; }
+    body.append(h('div', { class: 'food-res ' + (good ? 'good' : 'bad') }, h('b', null, head), r.gain.length ? h('span', { class: 'plus' }, r.gain.join(' · ')) : null, r.ticket ? h('span', { class: 'hint' }, '경품 응모권 +1') : null));
+    good ? (r.triple || r.bonus ? SFX.bigwin() : SFX.win()) : SFX.lose();
+    if (!foodLock(id)) body.append(h('div', { class: 'row center' }, btn('하나 더', 'main', menu)));
+    BUSY = false; hud(); luckFx(); drawStatus();
+  }
+  const w = modal(h('div', { class: 'food' }, body, status, h('div', { class: 'row end' }, btn('닫기', '', () => { closeModal(w); rerender(); }))), { title: f.name, wide: true, lock: true });
+  menu();
+}
+// 살림(가구 · 옷장 · 차 · 이사): 내 방 위에 뜨는 창. 물건을 카드로 늘어놓는다(작가 2026-11-25: 목록이 잘 보이게)
+const LIFE_TABS = [['furn', '가구'], ['wear', '옷장'], ['car', '차'], ['move', '이사']];
+function lifeBox(tab, scroll) {
+  tab = tab || 'furn';
+  const re = () => { const b = $('#overlay .life-body'), y = b ? b.scrollTop : 0; closeModal(w); rerender(); lifeBox(tab, y); };
+  const tag = (t) => h('span', { class: 'lc-tag' }, t);
+  const soon = (it) => tag((lifeLock(it) ? lifeLock(it) + ' · ' : '') + wonS(it.price) + '원');   // 아직 못 사는 것: 열리는 주차와 값
+  const buy = (price, fn, label) => btn(label || won(price), 'main', () => { if (fn()) { SFX.buy(); floatText('−' + won(price), 'minus'); re(); } }, G.money < price ? `${wonS(price)}원 · 부족` : '');
+  const card = (icon, it, state, foot) => h('div', { class: 'lcard ' + state, tip: `<div class="tt-name">${it.name}</div><div class="tt-desc">${it.desc}</div>` }, h('div', { class: 'lc-top' }, icon, h('b', null, it.name)), h('div', { class: 'lc-desc' }, it.desc), foot);
+  let body, title;
+  if (tab === 'furn') {
+    title = `가구 ${G.room.length}/${ROOM.length} · 사 두면 이번 판이 끝날 때까지 간다`;
+    body = h('div', { class: 'lgrid c4' }, ROOM.slice().sort((a, b) => a.tier - b.tier || a.price - b.price).map((it) => { const own = G.room.includes(it.id), locked = it.tier > G.house, wl = lifeLock(it);
+      return card(ico('room', it.id), it, own ? 'own' : locked || wl ? 'lock' : '', own ? tag('들임') : locked ? tag(`${HOUSES[it.tier].name}부터 · ${wonS(it.price)}원`) : wl ? soon(it) : btn(won(it.price), 'main', () => { if (!buyRoom(it.id)) return; SFX.buy(); floatText('−' + won(it.price), 'minus');
+        if (it.opens) { closeModal(w); rerender(); SFX.bigwin(); const m = modal(h('div', null, h('p', { class: 'p', html: `<b>${VENUES[it.opens].name}</b>가 열렸다. ${VENUES[it.opens].new}<br>방에 놓인 컴퓨터를 누르면 들어간다.` }), h('div', { class: 'row end' }, btn('알겠다', 'main', () => closeModal(m)))), { title: '새로 열린 곳' }); } else re(); }, G.money < it.price ? `${wonS(it.price)}원 · 부족` : '')); }));
+  } else if (tab === 'wear') {
+    title = `옷 · 장신구 ${G.fashion.length}/${FASHION.length} · 같은 세트를 모으면 덤이 붙는다`;
+    const piece = (it) => { const own = G.fashion.includes(it.id), wl = lifeLock(it); return card(ico(it.b || 'fashion', it.id), it, own ? 'own' : wl ? 'lock' : '', own ? tag(it.kind === 'outfit' && it.lv === outfitLevel() ? '입는 중' : '가짐') : wl ? soon(it) : buy(it.price, () => buyFashion(it.id))); };
+    const rows = FASHION_SETS.map((st) => { const n = setOwned(st.id);
+      return h('div', { class: 'lset' + (n >= 3 ? ' full' : n >= 2 ? ' half' : '') }, h('div', { class: 'lset-head' }, h('b', null, st.name), h('i', null, `${n}/3`), h('span', { class: n >= 2 ? 'on' : '' }, `2개 · ${st.desc2}`), h('span', { class: n >= 3 ? 'on' : '' }, `3개 · ${st.desc3}`)), FASHION.filter((it) => it.set === st.id).map(piece)); });
+    const solo = FASHION.filter((it) => !it.set); if (solo.length) rows.push(h('div', { class: 'lset' }, h('div', { class: 'lset-head' }, h('b', null, '따로 파는 것'), h('span', null, '세트 덤 없음')), solo.map(piece)));
+    body = h('div', { class: 'lsets' }, rows);
+  } else if (tab === 'car') {
+    title = (G.car ? `타는 차: ${CARS[carIndex()].name}` : '차가 없다') + ' · 한 대만 탄다(더 좋은 차를 사면 바뀐다)';
+    body = h('div', { class: 'lgrid c3' }, CARS.map((it, i) => { const ci = carIndex(); return card(spr('sprites', 'cars', it.id, 32, 32, () => ico('life', 'carkey', 1)), it, i === ci ? 'own' : i < ci || lifeLock(it) ? 'lock' : '', i === ci ? tag('타는 중') : i < ci ? tag('지난 차') : lifeLock(it) ? soon(it) : buy(it.price, () => buyCar(it.id))); }));
+  } else {
+    title = `지금 집: ${HOUSES[G.house].name} · 차례로 옮겨 간다`;
+    body = h('div', { class: 'lgrid c3' }, HOUSES.map((it, i) => card(ico('life', 'house', 1), it, i === G.house ? 'own' : i < G.house ? 'lock' : i > G.house + 1 || lifeLock(it) ? 'later' : '', i === G.house ? tag('사는 중') : i < G.house ? tag('떠난 집') : i === G.house + 1 && !lifeLock(it) ? buy(it.price, () => { const ok = buyHouse(); if (ok) { SFX.bigwin(); confetti(30); toast(`${it.name}으로 이사했다`); } return ok; }) : soon(it))));
+  }
+  const w = modal(h('div', { class: 'life' },
+    h('div', { class: 'life-head' }, h('div', { class: 'tabs' }, LIFE_TABS.map(([id, name]) => { const b = h('button', { class: 'tab' + (id === tab ? ' on' : '') }, name); b.onclick = () => { SFX.click(); closeModal(w); lifeBox(id); }; return b; })), h('span', { class: 'life-money' }, '가진 돈 ', h('b', null, won(G.money)))),
+    h('div', { class: 'hint' }, title), h('div', { class: 'life-body' }, body),
+    h('div', { class: 'row end' }, btn('닫기', '', () => closeModal(w)))), { title: '살림', cls: 'xwide life-modal' });
+  if (scroll) $('#overlay .life-body').scrollTop = scroll;
+  firstVisit('room');
+}
 function omikuji() {
   const r = omikujiDraw(); if (!r) return;
   SFX.tick(); const great = r.id === 'great', bad = r.id === 'bad' || r.id === 'worst';
@@ -266,6 +391,7 @@ function omikuji() {
 function doWork(id) {
   const w = work(id); if (!w) return;
   SFX.coin(); floatText('+' + won(w), 'plus');
+  if (G.cvsJust) { G.cvsJust = false; save(); SFX.win(); const m = modal(h('div', null, h('div', { class: 'boki-row' }, mascot('happy', 64), h('div', { class: 'boki-say', html: '편의점 사장님이 얼굴을 익혔다냥. 이제 <b>매대</b>에서 하루에 하나씩 물건을 살 수 있고, 일당 대신 <b>물건</b>으로 받을 수도 있어.' })), h('div', { class: 'row center' }, btn('알겠다', 'main', () => { closeModal(m); rerender(); }))), { title: '편의점 매대가 열렸다', lock: true }); }
   const x = G.workExtra; if (x) toast(x.lunch ? `점심값 복권 「${x.name}」 당첨 +${won(x.lunch)}` : `점심값 복권 「${x.name}」 — 꽝`);
   rerender();
 }
@@ -281,8 +407,10 @@ function jobBox() {
   // 편의점 알바의 보수를 물건으로
   const offer = open ? h('div', { class: 'panel cv' }, h('div', { class: 'lbl' }, '편의점 알바 — 일당 대신 물건으로 받기'),
     G.cvs.offer.some(Boolean) ? G.cvs.offer.map((id, k) => (id ? h('div', { class: 'kv' }, chip(id), btn('이걸로 받는다', '', () => { const got = workForItem(k); if (got) { SFX.buy(); toast(`일당 대신 「${cheatDef(got).name}」을 받았다`); re(); } }, full ? '치트 칸 가득' : G.works >= workMax() ? '오늘은 했다' : G.stamina < jobCost(JOBS[0]) ? '체력 부족' : '')) : null)) : h('div', { class: 'hint' }, '오늘 물건은 다 나갔다.')) : null;
-  const shelf = open ? h('div', { class: 'panel cv' }, h('div', { class: 'lbl' }, '매대 — 돈 주고 사기(체력 안 듦)'),
-    G.cvs.shelf.some(Boolean) ? G.cvs.shelf.map((id, k) => (id ? h('div', { class: 'kv' }, chip(id), btn(won(cheatPrice(id)), 'main', () => { if (cvsBuy(k)) { SFX.buy(); floatText('−' + won(cheatPrice(id)), 'minus'); re(); } }, full ? '치트 칸 가득' : G.money < cheatPrice(id) ? '돈 부족' : '')) : null)) : h('div', { class: 'hint' }, '오늘은 다 팔렸다.')) : h('div', { class: 'hint' }, `${DAYS[CVS.day]}요일부터 편의점에서 물건(치트)을 받거나 살 수 있다.`);
+  const left = cvsLeft();
+  const shelf = open ? h('div', { class: 'panel cv' }, h('div', { class: 'lbl' }, `매대 — 하루에 ${CVS.buy}개만 살 수 있다(체력 안 듦)`),
+    !left ? h('div', { class: 'hint' }, '오늘은 하나 샀다. 내일 물건이 바뀐다.') : G.cvs.shelf.some(Boolean) ? G.cvs.shelf.map((id, k) => (id ? h('div', { class: 'kv' }, chip(id), btn(won(cvsPrice(id)), 'main', () => { const p = cvsPrice(id); if (cvsBuy(k)) { SFX.buy(); floatText('−' + won(p), 'minus'); re(); } }, full ? '치트 칸 가득' : G.money < cvsPrice(id) ? '돈 부족' : '')) : null)) : h('div', { class: 'hint' }, '오늘은 다 팔렸다.'))
+    : h('div', { class: 'panel cv' }, h('div', { class: 'lbl' }, '매대 — 아직 닫혀 있다'), h('div', { class: 'hint', html: `편의점 알바를 <b>${CVS.need}번</b> 하면 사장님이 물건(치트)을 내준다. 지금 <b>${G.cvsWorks || 0}/${CVS.need}번</b>.` }));
   const w = modal(h('div', { class: 'jobs two' },
     h('div', { class: 'col-l' }, h('div', { class: 'hint' }, `노동 숙련 ${lv}단계 · 오늘 ${G.works}/${workMax()}번 · 성실 +${gritStat()}%`), jobRows),
     h('div', { class: 'col-r' }, offer, shelf, h('div', { class: 'hint' }, `치트 ${G.cheats.length}/${cheatSlots()}칸. 아랫줄에서 눌러 쓴다.`), h('div', { class: 'row end' }, btn('닫기', '', () => closeModal(w))))), { title: '일자리 · 편의점', cls: 'xwide' });
@@ -292,7 +420,7 @@ function growBox() {
   const statV = { work: `성실 +${gritStat()}%`, lotto: `복권 확률 ×${lottoLuck().toFixed(2)}`, gamble: `도박 한도 ×${gambleLimit().toFixed(1)}`, invest: `안목 +${eyeStat()}%` };
   const w = modal(h('div', { class: 'grow' },
     h('div', { class: 'grow-cols' }, Object.keys(CATS).map((c) => { const lv = catLv(c), nx = catNext(c);
-      return h('div', { class: 'grow-col c-' + c }, h('div', { class: 'grow-head' }, h('b', null, CATS[c].name), h('span', null, `${lv}단계`)), h('div', { class: 'grow-stat' }, statV[c]),
+      return h('div', { class: 'grow-col c-' + c }, h('div', { class: 'grow-head' }, h('b', null, CATS[c].name), h('span', null, `${lv}단계`)), h('div', { class: 'grow-desc' }, CATS[c].desc), h('div', { class: 'grow-stat' }, statV[c]),
         h('div', { class: 'grow-bar' }, h('i', { style: { width: (nx ? Math.round((catXp(c) - CAT_XP[lv - 1]) / (CAT_XP[lv] - CAT_XP[lv - 1]) * 100) : 100) + '%' } })),
         h('div', { class: 'grow-next' }, nx ? `다음 단계까지 ${nx}번 (${CATS[c].what})` : '끝까지 올렸다'),
         TECH[c].map((t, i) => h('div', { class: 'grow-node' + (i < lv ? ' on' : '') + (i === lv ? ' next' : '') }, h('i', null, i + 1), h('span', null, t)))); })),
@@ -357,6 +485,8 @@ function weekIntro() {
     h('div', { class: 'kv' }, h('span', null, '가진 돈'), h('b', null, won(G.money))),
     h('div', { class: 'kv' }, h('span', null, '1회 구매 한도'), h('b', null, won(limit()))),
     h('div', { class: 'kv' }, h('span', null, '알바 일당'), h('b', null, won(workWage()))),
+    h('div', { class: 'kv', tip: '<div class="tt-name">한 방 상한</div><div class="tt-desc">한 번에 받을 수 있는 당첨금은 여기까지다. 큰 판은 뒤 장에서 열린다.</div>' }, h('span', null, '한 방 상한'), h('b', null, won(winCap()))),
+    !G.endless && cpStart(G.week) ? h('div', { class: 'hint center' }, `새 장의 시작. 이 장에서 파산하면 여기로 돌아온다(목숨 ${G.cpLives == null ? CP.lives : G.cpLives}/${CP.lives}).`) : null,
     G.week === 1 ? h('div', { class: 'hint center' }, venueLock('shop') ? `이번 주는 긁는 복권 · 로또 · 내 방만 연다. 다른 곳은 주차가 오르면 열린다(암시장은 ${UNLOCK_WEEK.shop}주차).` : '이번 주는 긁는 복권 · 로또 · 내 방 · 암시장만 연다. 다른 곳은 주차가 오르면 열린다.') : null,
     !G.endless && chapterAt(G.week) ? h('div', { class: 'hint hot center' }, `${chapterNow().name} 주. 이번만 넘기면 ${chapterNow().who}와의 셈이 끝난다.`) : isBoss() ? h('div', { class: 'hint hot center' }, '대목 주. 목표가 평소보다 크다.') : null,
     G.potGift ? h('div', { class: 'kv' }, h('span', null, '탐욕의 항아리'), h('b', { class: 'plus' }, '+' + won(G.potGift))) : null,
@@ -540,19 +670,36 @@ async function showToto(stage, st, addCash) {
   if (st.total) { box.append(h('div', { class: 'draw-total plus' }, '+' + won(st.total))); celebrate(st.total, cost, notes); addCash(st.total); }
   else { box.append(h('div', { class: 'draw-total dim-t' }, '이번 주는 꽝')); mourn('꽝', '스포츠 토토'); }
 }
+// 로또 추첨 방송: 추첨기가 돌고, 공이 하나씩 굴러 나와 자리에 앉는다. 맞을 때마다 내 줄에 불이 들어오고, 많이 맞은 줄이 있으면 남은 공은 뜸을 들인다
 async function showLotto(stage, d, addCash) {
-  const tray = h('div', { class: 'tray' });
-  const rows = d.results.map((r, i) => ({ r, balls: r.line.nums.map((n) => h('i', { class: 'lb c' + Math.floor((n - 1) / 10) }, n)), out: h('span', { class: 'line-out' }), name: LINE_NAMES[i] }));
-  stage.append(h('div', { class: 'draw' }, h('div', { class: 'draw-title' }, '로또 추첨'), tray, h('div', { class: 'lines scroll' }, rows.map((x) => h('div', { class: 'line' }, h('b', null, x.name), h('span', { class: 'lballs' }, x.balls), x.out)))));
-  await wait(500);
-  for (const b of d.balls) {
-    tray.append(h('i', { class: 'lb big pop c' + Math.floor((b - 1) / 10) }, b)); SFX.ball();
-    rows.forEach((x) => { const k = x.r.line.nums.indexOf(b); if (k >= 0) { x.balls[k].classList.add('hit'); SFX.reveal(); } });
-    await wait(650);
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms)), fast = META.opt.fast ? 0.4 : 1;
+  const cap = h('div', { class: 'ltv-cap' }), slots = d.balls.map(() => h('i', { class: 'lb big ltv-slot' }, '?')), drum = h('div', { class: 'ltv-drum' }, Array.from({ length: 10 }, (_, i) => h('i', { class: 'lb c' + (i % 5), style: { '--i': i, left: (10 + (i * 37) % 68) + 'px', top: (50 + (i * 23) % 32) + 'px' } })));
+  const rows = d.results.map((r, i) => ({ r, m: 0, balls: r.line.nums.map((n) => h('i', { class: 'lb c' + Math.floor((n - 1) / 10) }, n)), cnt: h('b', { class: 'ltv-cnt' }, '0'), out: h('span', { class: 'line-out' }), name: LINE_NAMES[i] }));
+  rows.forEach((x) => { x.el = h('div', { class: 'line' }, h('b', null, x.name), h('span', { class: 'lballs' }, x.balls), x.cnt, x.out); });
+  const img = h('img', { class: 'ltv-bg', src: 'assets/cut/lottotv/lottotv.png', width: 640, height: 360, draggable: 'false', alt: '' }); img.onerror = () => img.remove();
+  const box = h('div', { class: 'ltv' }, img,
+    h('div', { class: 'ltv-top' }, h('i', { class: 'ltv-live' }, 'LIVE'), h('span', null, '럭키 로또 추첨 방송'), h('span', { class: 'ltv-pool' }, `1~${G.lotto.pool}번 가운데 ${d.balls.length}개`)),
+    h('div', { class: 'ltv-body' }, h('div', { class: 'ltv-left' }, drum, h('i', { class: 'ltv-chute' })),
+      h('div', { class: 'ltv-right' }, h('div', { class: 'ltv-tray' }, slots), h('div', { class: 'lines scroll' }, rows.map((x) => x.el)))), cap);
+  stage.append(box);
+  cap.textContent = '토요일 밤, 추첨 방송을 시작합니다.'; drum.classList.add('roll'); await wait(1100);
+  for (let k = 0; k < d.balls.length; k++) {
+    const b = d.balls[k], last = k === d.balls.length - 1, top = Math.max(0, ...rows.map((x) => x.m)), tense = top >= 2 && k >= 2;
+    cap.textContent = last ? '마지막 공입니다…' : tense ? `${k + 1}번째 공. ${top}개 맞은 줄이 있습니다…` : `${k + 1}번째 공!`;
+    box.classList.toggle('tense', tense); drum.classList.add('roll'); slots[k].classList.add('rolling');
+    const t0 = performance.now(), dur = (tense ? 1700 : 850) * fast;
+    while (performance.now() - t0 < dur) { slots[k].textContent = 1 + ri(G.lotto.pool); SFX.tick(); await sleep(tense ? 95 : 60); }
+    slots[k].textContent = b; slots[k].className = 'lb big ltv-slot pop c' + Math.floor((b - 1) / 10); SFX.ball();
+    const hits = rows.filter((x) => x.r.line.nums.includes(b));
+    hits.forEach((x) => { x.m++; x.balls[x.r.line.nums.indexOf(b)].classList.add('hit'); x.cnt.textContent = x.m; x.el.classList.remove('flash'); void x.el.offsetWidth; x.el.classList.add('flash'); });
+    if (hits.length) { SFX.reveal(); const best = Math.max(...hits.map((x) => x.m)); cap.textContent = `${b}번 — ${hits.map((x) => x.name).join(' · ')}줄 맞았다!` + (best >= 3 ? ` ${best}개째!` : ''); box.classList.remove('hitfx'); void box.offsetWidth; box.classList.add('hitfx'); }
+    else cap.textContent = `${b}번.`;
+    await wait(hits.length ? 750 : 420);
   }
-  rows.forEach((x) => { x.balls.forEach((el) => { if (!el.classList.contains('hit')) el.classList.add('dimmed'); }); x.out.textContent = x.r.prize ? `${x.r.match}개 · ${won(x.r.prize)}` : `${x.r.match}개`; x.out.classList.add(x.r.prize ? 'plus' : 'dim-t'); });
-  if (d.payout) { stage.firstChild.append(h('div', { class: 'draw-total plus' }, '+' + won(d.payout), d.notes.map((n) => h('span', { class: 'note' }, n)))); const cost = d.results.reduce((a, r) => a + r.line.cost, 0); celebrate(d.payout, cost, d.notes); addCash(d.payout); }
-  else { stage.firstChild.append(h('div', { class: 'draw-total dim-t' }, '이번 주는 꽝')); mourn('꽝', '로또'); }
+  drum.classList.remove('roll'); box.classList.remove('tense');
+  rows.forEach((x) => { x.balls.forEach((el) => { if (!el.classList.contains('hit')) el.classList.add('dimmed'); }); x.out.textContent = x.r.prize ? won(x.r.prize) : '꽝'; x.out.classList.add(x.r.prize ? 'plus' : 'dim-t'); });
+  if (d.payout) { cap.innerHTML = ''; cap.append(h('span', { class: 'plus' }, '당첨! +' + won(d.payout)), ...d.notes.map((n) => h('span', { class: 'note' }, n))); const cost = d.results.reduce((a, r) => a + r.line.cost, 0); celebrate(d.payout, cost, d.notes); addCash(d.payout); }
+  else { cap.textContent = '이번 주는 꽝. 다음 주 이 시간에 다시 뵙겠습니다.'; mourn('꽝', '로또'); }
 }
 async function showSettle(stage, st, addCash) {
   const stamp = h('div', { class: 'stamp' });
@@ -599,10 +746,10 @@ function runMeta() {
 SCREENS.over = (root) => {
   root.append(h('div', { class: 'endscr bad' }, ico('ui', 'broke', 2), h('div', { class: 'end-title' }, '파산'), h('div', { class: 'rw-sub' }, `${G.week}주차 목표 ${won(target())}을 채우지 못했다.`),
     h('div', { class: 'row center top' }, h('div', { class: 'panel stats' }, statRows()), runMeta()), h('div', { class: 'row center' }, G.relics.map((id) => h('div', { class: 'slot rar-b-' + relicDef(id).rar, tip: relicTip(id) }, relicIco(id)))),
-    h('div', { class: 'row center' }, btn('타이틀로', '', () => { clearRun(); G = null; go('title'); }), btn(['복이의 스킬 ', fishTag(META.fish)], '', () => skillBox()), btn('다시 한다', 'main', () => { shownMoney = null; newRun(); ST.week = 0; go('pick'); }))));
+    h('div', { class: 'row center' }, (() => { const c = cpRead(); return c && c.lives > 0 ? btn(`${c.week}주차(이 장의 처음)로 · 목숨 ${c.lives}/${CP.lives}`, 'main', () => { if (cpRestore()) { shownMoney = null; ST.week = 0; go('hub'); } }) : null; })(), btn('타이틀로', '', () => { clearRun(); G = null; go('title'); }), btn(['복이의 스킬 ', fishTag(META.fish)], '', () => skillBox()), btn('처음부터 다시', 'main', () => { shownMoney = null; newRun(); ST.week = 0; go('pick'); }))));
   SFX.lose();
 };
-// 장 결산(5 · 13 · 26 · 39 · 52주를 넘겼을 때): 끝낼지 이어 갈지 고른다
+// 장 결산(FLOW.chapters의 주를 넘겼을 때): 끝낼지 이어 갈지 고른다
 SCREENS.won = (root) => {
   const ch = chapterAt(G.chapter || G.week - 1) || CHAPTERS[0], last = ch === CHAPTERS[CHAPTERS.length - 1];
   const end = () => { runEndFish(false); G.phase = 'done'; save(); clearRun(); G = null; go('title'); };
@@ -612,6 +759,8 @@ SCREENS.won = (root) => {
     ch.next ? h('div', { class: 'boki-row' }, mascot('point', 64), h('div', { class: 'boki-say' }, ch.next + ' 계속할 거냥?')) : null,
     h('div', { class: 'row center' }, btn('여기서 끝낸다', '', end), btn(last ? '무한 모드로 계속한다' : `계속한다 · ${ch.w + 1}주차로`, 'main', on))));
   SFX.bigwin(); confetti(90);
+  // 1년 결산을 처음 넘겼을 때: 마지막 이야기부터
+  if (last && STORY.end && !META.story.end && !$('#overlay .cut-layer')) { META.story.end = 1; saveMeta(); cutOverlay(STORY.end(), () => {}); }
 };
 // ───────── 복이의 스킬(영구 성장) ─────────
 const scripTag = (n) => h('span', { class: 'scrip' }, h('i'), String(n));
@@ -651,13 +800,15 @@ function collection(tab) {
   } else if (tab === 'life') {
     const own = (id) => META.items[id];
     const grp = (label, list, icon) => [h('div', { class: 'lbl' }, `${label} ${list.filter((x) => own(x.id)).length}/${list.length}`), h('div', { class: 'coll-grid' }, list.map((x) => cell(own(x.id), () => icon(x), tipOf(x.name, x.desc))))];
-    body = [grp('가구', ROOM, (x) => ico('room', x.id, 0.75)), grp('옷 · 장신구', FASHION, (x) => ico(x.b || 'fashion', x.id, 0.75)), grp('차', CARS, (x) => spr('sprites', 'cars', x.id, 24, 24, () => ico('life', 'carkey', 0.75))), grp('집', HOUSES.slice(1), () => ico('life', 'house', 0.75))];
+    body = [grp('가구', ROOM, (x) => ico('room', x.id, 0.75)), grp('옷 · 장신구', FASHION, (x) => ico(x.b || 'fashion', x.id, 0.75)), grp('차', CARS, (x) => spr('sprites', 'cars', x.id, 24, 24, () => ico('life', 'carkey', 0.75))), grp('집', HOUSES.slice(1), () => ico('life', 'house', 0.75)),
+      [h('div', { class: 'lbl' }, `피규어 ${FIGURES.filter((f) => (META.figs || {})[f.id]).length}/${FIGURES.length}`), h('div', { class: 'coll-grid' }, FIGURES.map((f) => cell((META.figs || {})[f.id], () => figIco(f.id, 0.75), tipOf(f.name, f.desc))))],
+      [h('div', { class: 'lbl' }, `카드 ${CARDS.filter((c) => (META.cards || {})[c.id]).length}/${CARDS.length}`), h('div', { class: 'coll-grid' }, CARDS.map((c) => cell((META.cards || {})[c.id], () => cardIco(c.id, 0.75), tipOf(c.name, `${CARD_SERIES.find((x) => x.id === c.s).name} · ${CARD_RAR[c.rar]} · 뽑은 수 ${(META.cards || {})[c.id] || 0}장`))))]];
   } else if (tab === 'ach') {
     const got = ACH.filter((a) => META.ach[a.id]).length, kinds = { c: '누적', r: '한 판', h: '숨김' }, awakeOf = {}; for (const rid in AWAKE) awakeOf[AWAKE[rid][0]] = rid;
     body = [h('div', { class: 'lbl' }, `업적 ${got}/${ACH.length} · 몇몇 업적은 유물을 각성시킨다(다음 판에도 간다)`), h('div', { class: 'ach-list' }, ACH.map((a) => { const on = !!META.ach[a.id], hide = a.kind === 'h' && !on; return h('div', { class: 'ach' + (on ? ' on' : '') }, h('i', { class: 'ach-k k-' + a.kind }, kinds[a.kind]), h('b', null, hide ? '???' : a.name), h('span', null, hide ? '숨은 업적' : a.desc + (awakeOf[a.id] ? ` · 유물 「${relicDef(awakeOf[a.id]).name}」 각성` : '')), h('span', { class: 'ach-f' }, fishTag(a.fish))); }))];
   } else {
     body = [h('div', { class: 'kv4' }, [['시작한 판', META.runs + '번'], ['완납', META.wins + '번'], ['가장 멀리', META.bestWeek + '주'], ['가장 큰 한 방', won(META.biggestWin)], ['긁은 복권', tally('scratch').toLocaleString('ko-KR') + '장'], ['당첨', tally('wins').toLocaleString('ko-KR') + '번'], ['넘긴 주 합계', tally('weeks') + '주'], ['모은 멸치(누적)', META.fishTotal + '마리']].map(([a, b]) => h('div', { class: 'kv' }, h('span', null, a), h('b', null, b)))),
-      !G || SCREEN === 'title' ? h('div', { class: 'row center' }, btn('도입부 컷신 다시 보기', '', () => { closeModal(w); go('intro', 'replay'); })) : null];
+      !G || SCREEN === 'title' ? h('div', { class: 'row center wrap' }, btn('도입부 컷신 다시 보기', '', () => { closeModal(w); go('intro', 'replay'); }), Object.keys(STORY).filter((k) => META.story[k]).map((k) => btn(`${k === 'end' ? '끝' : k + '주'} · ${STORY_TITLE[k] || '이야기'}`, '', () => { closeModal(w); cutOverlay(STORY[k](), () => {}); }))) : null];
   }
   const w = modal(h('div', { class: 'coll' },
     h('div', { class: 'tabs' }, COLL_TABS.map(([id, name]) => { const b = h('button', { class: 'tab' + (id === tab ? ' on' : '') }, name); b.onclick = () => { SFX.click(); closeModal(w); collection(id); }; return b; })),
