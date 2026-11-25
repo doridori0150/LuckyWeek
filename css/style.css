@@ -923,3 +923,58 @@ s { color: var(--steel); margin-left: 3px; font-family: G9; font-size: 9px; }
 .m-tip { display: flex; gap: 6px; align-items: center; background: var(--white); border: 2px solid var(--ink); border-left: 5px solid var(--blue); padding: 2px 6px; font: 9px/12px G9; }
 .m-tip b { font: bold 11px/14px G11; } .m-tip span b.up { color: var(--red-dk); } .m-tip span b.dn { color: var(--blue-dk); } .m-tip i { margin-left: auto; font-style: normal; color: var(--brown); }
 .chance span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* ── 아랫줄의 거리 단추 ── */
+.st-tabs { display: flex; gap: 2px; }
+.st-tab { position: relative; height: 28px; padding: 0 9px; background: var(--slate); color: var(--mist); border: 2px solid var(--ink); font: bold 11px/14px G11; }
+.st-tab:hover { color: var(--white); } .st-tab.on { background: var(--amber); color: var(--ink); } .st-tab.locked { background: var(--steel); color: var(--fog); }
+/* 추첨기 그림(있으면 CSS로 그린 것을 가린다) */
+.ltv-mach { position: absolute; left: 0; top: 0; image-rendering: pixelated; } .ltv:not(.nomach) .ltv-drum { background: none; border-color: transparent; box-shadow: none; left: 28px; top: 14px; width: 72px; height: 62px; border-radius: 50%; } .ltv:not(.nomach) .ltv-chute { display: none; }
+.ltv-drum.roll ~ .ltv-mach, .ltv-left:has(.ltv-drum.roll) .ltv-mach { animation: rfshake .16s steps(2) infinite; } @keyframes rfshake { 50% { transform: translate(1px, -1px); } }
+.rf-img { position: absolute; left: -4px; top: -20px; image-rendering: pixelated; } .rf-mach.hasimg > i { visibility: hidden; } .rf-mach.spin .rf-img { animation: rfshake .16s steps(2) infinite; }
+
+/* ── 스킬 테크 트리 ── */
+.sk-tier { font: bold 9px/11px G9; color: var(--blue-dk); border-bottom: 2px solid var(--blue-dk); }
+.sk.locked { background: var(--mist); border-style: dashed; } .sk.locked .sk-head b, .sk.locked .sk-desc { color: var(--steel); } .sk.got { border-color: var(--green-dk); }
+.sk-need { display: block; font: normal 9px/10px G9; color: var(--red-dk); } .sk-need.ok { color: var(--green-dk); } .lockt { color: var(--steel); }
+.ltv:not(.nomach) .ltv-drum { visibility: hidden; } .ltv-left { display: flex; align-items: center; justify-content: center; } .ltv-mach { position: static; }
+
+/* ── 배달 단추 · 특급 치트 ── */
+.gear.phone { width: auto; padding: 0 5px; font: bold 9px/12px G9; color: var(--ink); background: var(--amber); }
+.slot.cheat.sp { background: var(--plum); border-color: var(--yellow); } .tt-bad { color: var(--red); }
+.st-tab .nbadge { right: -3px; top: -5px; }
+#ctx .buffs { flex-shrink: 1; min-width: 0; overflow: hidden; } .ctx-row { flex: none; }
+.lic-list { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; } .lic { display: flex; align-items: center; gap: 4px; background: var(--white); border: 1px solid var(--tan); padding: 1px 3px; font: 9px/11px G9; } .lic b { flex: 1; font: bold 9px/11px G9; } .lic .btn { height: 16px; padding: 0 3px; min-width: 0; } .lic.own { background: #e6f5c9; }
+
+/* ── 특별 복권 ── */
+.s-tabs { margin: 0 0 2px; } .s-tabs .tab { flex: 1; position: relative; height: 18px; padding: 0; }
+.s-left .stampcard { min-height: 0; } .sp-rule { font: 9px/12px G9; }
+.lv-info { font: 11px/14px G11; text-align: center; min-height: 14px; } .lv-info b { color: var(--red-dk); }
+.ticket.lv .cell.bomb { background: var(--ink); color: var(--red); font-weight: bold; } .ticket.lv .cell.boom { animation: boom .4s steps(4); } @keyframes boom { 50% { background: var(--red); transform: scale(1.15); } }
+.ticket.lv .cell.dud { background: var(--mist); color: var(--steel); } .ticket.lv .cell.rest { opacity: .5; }
+.ticket.lv .cell.peeked::after { content: attr(data-peek); position: absolute; left: 1px; top: 1px; font: 9px/10px G9; padding: 0 2px; background: var(--ink); color: var(--white); z-index: 3; } .ticket.lv .cell.peeked.bad::after { background: var(--red); } .ticket.lv .cell.peeked.safe::after { background: var(--green-dk); }
+.ticket.lv .cell { position: relative; }
+.ladder { display: flex; flex-direction: column; gap: 2px; padding: 3px; } .ld-row { display: flex; align-items: center; gap: 3px; opacity: .55; } .ld-row.now { opacity: 1; } .ld-row.done { opacity: .9; }
+.ld-pay { width: 54px; font: bold 9px/11px G9; text-align: right; color: var(--white); } .ld-p { width: 26px; font: normal 9px/11px G9; color: var(--mist); }
+.ld-cell { width: 40px; height: 20px; background: var(--fog); border: 2px solid var(--ink); font: bold 11px/14px G11; color: var(--ink); } .ld-row.now .ld-cell { background: var(--mist); } .ld-row.now .ld-cell:hover { background: var(--yellow); }
+.ld-cell.ok { background: var(--green); } .ld-cell.no { background: var(--red); color: var(--white); } .ld-cell.off { opacity: .35; }
+.ld-pay { color: var(--ink); } .ld-p { color: var(--brown); }
+.sc-shelf { border-top: 1px dotted var(--tan); padding-top: 2px; margin-top: auto; } .sc-shelf .row { align-items: center; gap: 4px; } .sc-shelf b { flex: 1; font: bold 9px/11px G9; } .sc-shelf .btn { height: 16px; padding: 0 4px; }
+/* 긁는 복권: 보통 · 특별을 한 목록에 */
+.s-left { overflow-y: auto; scrollbar-width: none; } .s-left::-webkit-scrollbar { display: none; }
+.s-left .sp-lbl { margin-top: 3px; border-top: 2px dashed var(--tan); padding-top: 3px; }
+.s-left { gap: 2px; } .s-left .tier { padding: 0 3px; gap: 4px; } .s-left .tier-ico .ico { zoom: .625; }
+.s-left .stampcard { display: flex; align-items: baseline; gap: 4px; padding: 1px 5px; } .s-left .stampcard b { font: 9px/12px G9; font-weight: bold; } .s-left .stampcard i { margin-left: auto; }
+.s-left .sp-lbl { margin-top: 1px; padding-top: 2px; font: 9px/11px G9; }
+.s-left { gap: 1px; } .s-left > * { flex: none; } .s-left .tier-ico { align-items: center; } .s-left .tier-price { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .s-left .tier-name { font: 9px/12px G9; font-weight: bold; }
+.s-left .tier-ico .ico { zoom: .5; } .s-left .tier { border-width: 1px; padding: 1px 3px; } .s-left .tier.on { outline: 1px solid var(--ink); outline-offset: -2px; }
+.s-left .tier-name { font: 9px/11px G9; font-weight: bold; } .s-left .tier-price { font: 9px/10px G9; } .s-left .stampcard { padding: 0 5px; border-width: 1px; }
+.s-left .sp-lbl { margin-top: 0; padding-top: 1px; font: 9px/10px G9; }
+.s-left .tier-name { align-items: center; } .s-left .tier-name .tier-ev { font: normal 9px/9px G9; border: 0; padding: 0 2px; } .s-left .tier { padding: 0 3px; }
+/* 1장 복권방: 머리줄 단추 · 도구 매대 */
+.vhead-acts { margin-left: auto; display: flex; gap: 4px; } .vhead-acts .btn { height: 18px; padding: 0 6px; font: 9px/16px G9; }
+button.sc-shelf.go { width: 100%; display: flex; justify-content: space-between; align-items: center; cursor: pointer; } button.sc-shelf.go b { color: var(--green-dk); } button.sc-shelf.go.empty b { color: var(--steel); }
+.shelf-row { align-items: stretch; } .shelf-card { width: 118px; } .shelf-card.sold { opacity: .5; }
+.shelf-kind { font: 9px/11px G9; color: var(--brown); } .shelf-kind.rel { color: var(--plum, #6b3fa0); font-weight: bold; }
+.lv .cell.stolen { text-decoration: line-through; opacity: .55; }
+.s-left .stampcard span, .s-left .stampcard b, .s-left .stampcard i { white-space: nowrap; } .s-left .stampcard i { overflow: hidden; text-overflow: ellipsis; min-width: 0; }

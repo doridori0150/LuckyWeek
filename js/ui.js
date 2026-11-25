@@ -42,9 +42,9 @@ function spr(kind, bundle, id, w, hh, fallback) {
   return img;
 }
 const relicIco = (id, scale) => { const d = relicDef(id), i = ico(d.b, id, scale); i._ph = d.name; return i; };
-const cheatIco = (id, scale) => { const i = ico('cheat', id, scale); i._ph = cheatDef(id).name; return i; };
+const cheatIco = (id, scale) => { const i = ico(cheatDef(id).sp ? 'cheat-sp' : cheatDef(id).sc ? 'cheat-sc' : 'cheat', id, scale); i._ph = cheatDef(id).name; return i; };
 const relicTip = (id) => { const d = relicDef(id), n = G && SETS.tags.includes(d.tag) ? setCount(d.tag) : -1; return `<div class="tt-name">${d.name}</div><div class="tt-sub"><span class="rar rar-${d.rar}">${RARITY[d.rar].ko}</span> ${TAGS[d.tag]} 유물</div><div class="tt-desc">${d.desc}</div>` + (n >= 0 ? `<div class="tt-sub">${TAGS[d.tag]} 세트 ${n}개 — ${SETS.luckAt}개: 당첨 확률 +${Math.round(SETS.luck * 100)}% · ${SETS.payAt}개: 당첨금 +${Math.round(SETS.pay * 100)}%</div>` : '') + (AWAKE[id] ? `<div class="tt-sub awk${META.ach[AWAKE[id][0]] ? ' on' : ''}">${META.ach[AWAKE[id][0]] ? '★ 각성' : `업적 「${(ACH.find((a) => a.id === AWAKE[id][0]) || {}).name}」을 따면 각성`}: ${AWAKE[id][1]}</div>` : ''); };
-const cheatTip = (id) => { const d = cheatDef(id); return `<div class="tt-name">${d.name}</div><div class="tt-sub">치트 · ${d.use === 'now' ? '누르면 바로' : '쓰면 대기'}</div><div class="tt-desc">${d.desc}</div>`; };
+const cheatTip = (id) => { const d = cheatDef(id); return `<div class="tt-name">${d.name}</div><div class="tt-sub">치트 · ${d.use === 'now' ? '누르면 바로' : '쓰면 대기'}</div><div class="tt-desc">${d.desc}${d.bad ? `<br><span class="tt-bad">대가: ${d.bad}</span>` : ''}</div>`; };
 
 // ── 단추 ──
 // kind: 'main' 주 행동 · '' 보조 · 'danger' 되돌릴 수 없음.  off = 꺼진 이유(글자가 이유로 바뀐다)
@@ -178,6 +178,7 @@ function hud() {
     h('div', { class: 'money' }, ico('ui', 'won', 0.5), h('b', { id: 'hud-money' })),
     h('div', { class: 'scrip top', tip: `<div class="tt-name">${SCRIP.name} ${G.scrip || 0}장</div><div class="tt-desc">암시장에서만 쓴다. 주를 넘길 때(+${SCRIP.week}), 오늘의 도전(+${SCRIP.mission}) · 의뢰(+${SCRIP.quest}) · 라이벌(+${SCRIP.rival}) · 잭팟(+${SCRIP.jackpot})으로 번다.</div>` }, h('i'), String(G.scrip || 0)),
     stam,
+    G && !venueLock('food') && skill('delivery') && typeof deliveryBox === 'function' && ['hub', 'street', 'scratch', 'pb', 'race', 'slot', 'bj', 'lotto', 'pension', 'punch', 'toto', 'market'].includes(SCREEN) ? (() => { const b = h('button', { class: 'gear phone', tip: '<div class="tt-name">배달 앱</div><div class="tt-desc">먹거리를 시킨다. 다음 판에 바로 듣는다.</div>' }, '배달'); b.onclick = () => { if (!BUSY) { SFX.click(); deliveryBox(); } }; return b; })() : '',
     (() => { const b = h('button', { class: 'gear', tip: '<div class="tt-name">메뉴 (Esc)</div>' }, ico('ui', 'gear', 0.5)); b.onclick = () => { if (!BUSY) { SFX.click(); pauseMenu(); } }; return b; })(),
   );
   setMoneyText(shownMoney == null ? G.money - HOLD : shownMoney); tweenMoney(); refreshTarget();
@@ -192,7 +193,7 @@ function hud() {
   const cheats = h('div', { class: 'slots' }, h('span', { class: 'slots-lbl' }, '치트'));
   for (let i = 0; i < cheatSlots(); i++) {
     const id = G.cheats[i];
-    const s = h('div', { class: 'slot cheat' + (id ? '' : ' empty'), tip: id ? cheatTip(id) : null }, id && cheatIco(id));
+    const s = h('div', { class: 'slot cheat' + (id ? '' : ' empty') + (id && cheatDef(id).sp ? ' sp' : ''), tip: id ? cheatTip(id) : null }, id && cheatIco(id));
     if (id) s.onclick = () => { if (!BUSY) { SFX.click(); cheatPopup(i); } };
     cheats.append(s);
   }
@@ -201,7 +202,7 @@ function hud() {
   if (G.fever > 0) buffs.append(h('span', { class: 'buff fever', tip: `<div class="tt-name">피버 타임</div><div class="tt-desc">복권(긁는 복권 · 쿠지)에서 ${FEVER.need}번 연달아 당첨되면 켜진다. 복권에만 듣는다.<br>남은 ${G.fever}판 동안 당첨금 <b>×${FEVER.mult}</b>, 당첨 확률 <b>+${Math.round(FEVER.luck * 100)}%</b></div>` }, `피버 ×${FEVER.mult} · ${G.fever}판`));
   if (G.contract) { const c = CONTRACTS.find((x) => x.id === G.contract); buffs.append(h('span', { class: 'buff pen', tip: `<div class="tt-name">이번 주의 계약 · ${c.name}</div><div class="tt-desc"><b>${c.good}</b><br>대가: ${c.bad}</div>` }, '계약 · ' + c.name)); }
   if (cheerOn()) buffs.append(h('span', { class: 'buff pen', tip: `<div class="tt-name">복이의 응원</div><div class="tt-desc">첫 주에는 복이가 확률을 밀어 준다.<br>모든 당첨 확률 <b>+${Math.round(cheerLuck() * 100)}%</b></div>` }, `복이의 응원 +${Math.round(cheerLuck() * 100)}%`));
-  if (G.food && (G.food.luck || G.food.pay)) buffs.append(h('span', { class: 'buff pen', tip: `<div class="tt-name">든든한 한 끼</div><div class="tt-desc">시장 골목에서 사 먹은 것. 오늘 밤까지 간다.${G.food.luck ? `<br>모든 당첨 확률 <b>+${Math.round(G.food.luck * 100)}%</b>` : ''}${G.food.pay ? `<br>당첨금 <b>+${Math.round(G.food.pay * 100)}%</b>` : ''}</div>` }, '한 끼' + (G.food.luck ? ` · 행운 +${Math.round(G.food.luck * 100)}%` : '') + (G.food.pay ? ` · 당첨금 +${Math.round(G.food.pay * 100)}%` : '')));
+  if (G.food && (G.food.luckN > 0 || (G.food.payQ && G.food.payQ.length))) buffs.append(h('span', { class: 'buff pen', tip: `<div class="tt-name">든든한 한 끼</div><div class="tt-desc">시장 골목에서 사 먹은 것. 오늘 밤까지 간다.${G.food.luckN > 0 ? `<br>다음 <b>${G.food.luckN}판</b> 당첨 확률 +${Math.round(FOOD_LUCK * 100)}%` : ''}${G.food.payQ.length ? `<br>다음 당첨 <b>×${G.food.payQ[0]}</b>` + (G.food.payQ.length > 1 ? ` (뒤로 ${G.food.payQ.length - 1}번 더)` : '') : ''}</div>` }, '한 끼' + (G.food.luckN > 0 ? ` · 확률↑ ${G.food.luckN}판` : '') + (G.food.payQ.length ? ` · 다음 당첨 ×${G.food.payQ[0]}` : '')));
   if (G.jackpotDay) buffs.append(h('span', { class: 'buff', tip: relicTip('siren') }, '잭팟 사이렌 ×2'));
   if (has('fever') && G.streak > 0) buffs.append(h('span', { class: 'buff pen', tip: relicTip('fever') }, `${G.streak}연승 +${Math.min(100, G.streak * 10)}%`));
   if (has('snowball') && G.snow > 0) buffs.append(h('span', { class: 'buff pen', tip: relicTip('snowball') }, `눈덩이 +${G.snow * 15}%`));

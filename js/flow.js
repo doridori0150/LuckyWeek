@@ -4,7 +4,7 @@ const FLOW = {
  "finalWeek": 24,
  "chapters": [5, 10, 15, 20, 24],
  "kTable": [1, 2, 3, 5, 10],
- "targets": [40000, 80000, 200000, 500000, 1200000],
+ "targets": [40000, 120000, 300000, 700000, 1600000],
  "kGrow": 1.2,
  "tRate": 55000,
  "tRateGrow": 1.3,
@@ -17,6 +17,6 @@ const FLOW = {
  "introWin": 20000,
  "relicPrice": {"c": 6000, "r": 12000, "l": 24000},
  "ticketNeed": [0, 0, 6, 14, 24],
- "unlock": {"scratch": 1, "lotto": 1, "job": 1, "room": 1, "omikuji": 3, "shop": 3, "pb": 5, "pension": 4, "loan": 6, "punch": 2, "double": 5, "race": 7, "yabawi": 2, "bingo": 3, "downtown": 6, "slot": 6, "toto": 8, "bj": 10, "estate": 12, "bank": 6, "food": 1, "raffle": 1},
+ "unlock": {"scratch": 1, "lotto": 1, "job": 1, "room": 1, "street": 6, "omikuji": 7, "shop": 6, "pb": 6, "pension": 7, "loan": 6, "punch": 6, "double": 8, "race": 7, "yabawi": 7, "bingo": 3, "downtown": 8, "slot": 8, "toto": 8, "bj": 10, "estate": 12, "bank": 8, "food": 1, "raffle": 1},
  "memo": {}
 };
