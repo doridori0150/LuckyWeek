@@ -43,15 +43,16 @@ function scratchBoard(mount, t, res, onDone) {
   const symOf = (a) => { const m = scratchMults(t).map((x) => x * t.base), i = m.indexOf(a); return i < 0 ? null : SYM[Math.max(0, SYM.length - m.length + i)] || SYM[0]; };   // 금액마다 무늬 하나
   const isBonus = (a) => typeof a === 'string' && a !== 'J' && a !== 'T';
   const pad = (n) => String(n).padStart(2, '0');
-  const cells = vals.map(() => h('div', { class: 'cell' }));
-  function paint(k) {
-    const a = vals[k], el = cells[k]; el.innerHTML = ''; el.classList.toggle('jack', a === 'J'); el.classList.toggle('bonus', isBonus(a)); el.classList.toggle('trap', a === 'T');
+  const dark = new Set(res.dark || []);   // 검은 공이 든 칸
+  const cells = vals.map((_, k) => h('div', { class: 'cell ball' + (dark.has(k) ? ' dark' : '') }));
+  // 칸 속은 열렸을 때(공이 깨졌을 때)만 그린다. full = 끝난 뒤(행운 번호 복권의 금액까지 다 보인다)
+  function paint(k, full) {
+    const a = vals[k], el = cells[k]; el.innerHTML = ''; el.classList.remove('ball'); el.classList.toggle('jack', a === 'J'); el.classList.toggle('bonus', isBonus(a)); el.classList.toggle('trap', a === 'T');
     if (a == null) return;
     if (a === 'T') { const i = ico('scratch-sym', res.trap === 'cat' ? 'blackcat' : res.trap, 1); i._ph = trap.name; el.append(i, h('span', { class: 'c-trap' }, trap.name)); }
-    else if (typeof a === 'number') { const sy = symOf(a); if (kind === 'lucky') el.append(h('b', { class: 'c-num' }, pad(res.nums[k])), h('span', { class: 'c-amt' }, wonS(a))); else el.append(sy ? ico('scratch-sym', sy, 0.5) : null, h('span', { class: 'c-val' }, wonS(a))); }
+    else if (typeof a === 'number') { const sy = symOf(a); if (kind === 'lucky') el.append(h('b', { class: 'c-num' }, pad(res.nums[k])), h('span', { class: 'c-amt' }, full || res.nums[k] === res.lucky ? wonS(a) : '?')); else el.append(sy ? ico('scratch-sym', sy, 0.5) : null, h('span', { class: 'c-val' }, wonS(a))); }
     else el.textContent = a === 'J' ? '잭팟' : BONUS[a].label;
   }
-  cells.forEach((_, k) => paint(k));
   const cv = h('canvas', { width: W, height: H, class: 'foil' });
   const banner = h('div', { class: 'tk-banner' });
   const rule = h('div', { class: 'tk-rule' }, kind === 'lucky' ? ['행운 번호 ', h('b', null, pad(res.lucky))] : kind === 'match' ? null : TICKET_KINDS[kind][0]);
@@ -65,7 +66,8 @@ function scratchBoard(mount, t, res, onDone) {
   let finished = false, down = false, pick = null, peeks = p3 ? 0 : spPeeks(), waiting = false;
   const openIdx = () => [0, 1, 2, 3, 4, 5, 6, 7, 8].filter((i) => open[i]);
   const B = () => ({ cells: vals, open: openIdx(), peeked });
-  const safeLeft = () => (p3 ? 3 - openIdx().length : vals.filter((v, i) => v !== 'T' && !open[i]).length);
+  const leftAll = () => (p3 ? 3 - openIdx().length : open.filter((x) => !x).length), leftWhite = () => (p3 ? leftAll() : open.filter((x, i) => !x && !dark.has(i)).length);
+  const darkLeft = () => [...dark].filter((i) => !open[i]), trapLeft = () => darkLeft().filter((i) => vals[i] === 'T').length;
   const liveTools = () => (cheatsBlocked() ? [] : G.cheats.filter((id) => cheatDef(id).use === 'live'));
   const reached = {}, reachTag = h('div', { class: 'reach-tag' }); tk.append(reachTag);
   const flash = (text) => { reachTag.textContent = text; reachTag.classList.remove('on'); void reachTag.offsetWidth; reachTag.classList.add('on'); };
@@ -91,23 +93,24 @@ function scratchBoard(mount, t, res, onDone) {
   }
   function draw() {
     if (finished) return;
-    info.innerHTML = pick ? `<b>${cheatDef(pick).name}</b>: 칸을 누른다` : pick === 0 ? '<b>톡톡</b>: 엿볼 칸을 누른다' : waiting ? '다 긁었다. <b>꽝</b>이다 — 아래 도구로 뒤집을 수 있다.' : trap ? `<b class="minus">${trap.name}</b> ${res.trapN}칸이 숨어 있다 · 반쯤 긁히면 발동한다` : '';
+    info.innerHTML = pick ? `<b>${cheatDef(pick).name}</b>: 칸을 누른다` : pick === 0 ? '<b>톡톡</b>: 엿볼 칸을 누른다' : waiting ? '다 긁었다. <b>꽝</b>이다 — 아래 도구로 뒤집을 수 있다.' : dark.size ? (darkLeft().length ? `<b>검은 공</b> ${darkLeft().length}개 가운데 <b class="minus">${trap.name}</b> ${trapLeft()} · 당첨은 <b>연 칸</b>으로만 친다` : '검은 공을 다 열었다') : '살짝 긁으면 공만 보인다. 반 넘게 긁어야 열린다.';
     foot.innerHTML = '';
     if (pick != null) { foot.append(btn('그만둔다', '', () => { pick = null; draw(); })); return; }
     if (peeks > 0 && !waiting) { const b = btn(`톡톡 · ${peeks}번`, '', () => { pick = 0; draw(); }); b._tip = '<div class="tt-name">톡톡</div><div class="tt-desc">동전으로 두드려, 안 긁은 칸이 무엇인지 미리 본다. 좋은 동전일수록 여러 번.</div>'; foot.append(b); }
     if (waiting) foot.append(btn('이대로 끝낸다', 'main', () => finish()));
+    else if (!p3 && leftWhite() === 0 && leftAll() > 0) { const b = btn('여기까지 긁는다', '', () => finish()); b._tip = '<div class="tt-desc">남은 검은 공은 열지 않고 끝낸다. 그 안에 당첨 칸이 있었다면 못 받는다.</div>'; foot.append(b); }
   }
   function peekTag(k) { const v = vals[k]; peeked[k] = true; cells[k].dataset.peek = v === 'T' ? trap.name : v === 'J' ? '잭팟' : typeof v === 'number' ? (kind === 'lucky' ? pad(res.nums[k]) + ' · ' : '') + wonS(v) : BONUS[v].label; cells[k].classList.add('peeked', v === 'T' ? 'bad' : 'safe'); }
   // 다 열렸나: 당첨이거나 쓸 도구가 없으면 바로 끝내고, 꽝인데 도구가 있으면 기다린다
   function settle() {
-    if (finished || safeLeft() > 0) { draw(); return; }
+    if (finished || leftAll() > 0) { draw(); return; }
     if (res.win || res.jackpotHit || !liveTools().some((id) => ['glue', 'tape', 'tweezers'].includes(id))) { finish(); return; }
     waiting = true; tk.classList.add('tense'); draw();
   }
   function openCell(k, quiet) {
     if (open[k] || finished || (p3 && openIdx().length >= 3)) return;
-    if (p3) { vals[k] = res.seq[openIdx().length]; paint(k); }
-    open[k] = true; delete cells[k].dataset.peek; cells[k].classList.remove('peeked', 'bad', 'safe');
+    if (p3) vals[k] = res.seq[openIdx().length];
+    open[k] = true; paint(k); delete cells[k].dataset.peek; cells[k].classList.remove('peeked', 'bad', 'safe');
     c.fillRect((k % 3) * CW, Math.floor(k / 3) * CH, CW, CH); cells[k].classList.add('open');
     if (vals[k] === 'T') {
       const r = scTrapHit(res); cells[k].classList.add('sprung'); down = false;
@@ -134,7 +137,7 @@ function scratchBoard(mount, t, res, onDone) {
     }
   }
   // 도구로 바뀐 칸: 다시 그리고, 닫힌 칸이면 은박을 새로 덮는다
-  function refresh(k) { paint(k); if (!open[k]) { const x0 = (k % 3) * CW, y0 = Math.floor(k / 3) * CH; foil(x0, y0, CW, CH); for (let yy = 0; yy < CH / BS; yy++) for (let xx = 0; xx < CW / BS; xx++) done[(y0 / BS + yy) * cols + x0 / BS + xx] = 0; } else { cells[k].classList.add('fixed'); } }
+  function refresh(k) { if (open[k]) paint(k); if (!open[k]) { const x0 = (k % 3) * CW, y0 = Math.floor(k / 3) * CH; foil(x0, y0, CW, CH); for (let yy = 0; yy < CH / BS; yy++) for (let xx = 0; xx < CW / BS; xx++) done[(y0 / BS + yy) * cols + x0 / BS + xx] = 0; } else { cells[k].classList.add('fixed'); } }
   function useTool(id, k) {
     const before = res.payout, r = scTool(res, id, B(), k);
     if (r.no) { SFX.deny(); toast(r.no); return false; }
@@ -157,14 +160,15 @@ function scratchBoard(mount, t, res, onDone) {
   const up = () => { down = false; }; cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
   function finish() {
     if (finished) return; finished = true; BUSY = false; LIVE = null; cv.remove(); tk.classList.remove('tense'); reachTag.classList.remove('on'); cells.forEach((el) => el.classList.remove('reach'));
-    const fin = scDone(res); if (fin.back) HOLD += fin.back;
-    if (p3) { let r = 0; for (let k = 0; k < 9; k++) if (!open[k]) { vals[k] = res.rest[r++]; paint(k); cells[k].classList.add('rest'); } }   // 안 긁은 칸은 흐리게 보여 준다
-    else cells.forEach((el, k) => { if (!open[k]) el.classList.add('rest'); });
+    const before = res.payout, fin = p3 ? scDone(res) : scDone(res, B()); HOLD = Math.max(0, HOLD + (res.payout - before) + fin.back); if (fin.lost) floatText('−' + won(fin.lost), 'minus');
+    if (p3) { let r = 0; for (let k = 0; k < 9; k++) if (!open[k]) { vals[k] = res.rest[r++]; paint(k, true); cells[k].classList.add('rest'); } }   // 안 긁은 칸은 흐리게 보여 준다
+    else cells.forEach((el, k) => { paint(k, true); if (!open[k]) el.classList.add('rest'); else el.classList.add('open'); });
     cells.forEach((el, k) => { if (isBonus(vals[k])) el.classList.add('hit'); });
     const fine = res.fines ? ` · 벌금 −${wonS(res.fines)}원` : '';
     if (res.jackpotHit) { cells.forEach((el, k) => { if (vals[k] === 'J' && !el.classList.contains('rest')) el.classList.add('hit'); }); banner.textContent = '잭팟! +' + won(res.payout); banner.className = 'tk-banner win'; SFX.jackpot(); confetti(110); setTimeout(() => confetti(80), 900); floatText('+' + won(res.payout), 'plus'); splash('mega', '잭팟!!', res.payout, '쌓인 잭팟을 통째로'); }
     else if (res.win && res.payout > 0) { tension(); banner.textContent = (res.flipped ? '뒤집었다! +' : '당첨! +') + won(res.payout) + fine; banner.className = 'tk-banner win'; celebrate(res.payout, res.price, res.notes); }
     else if (res.bonus === 'free') { banner.textContent = '꽝 · 한 장 더!'; banner.className = 'tk-banner win'; SFX.win(); splash('win', '한 장 더!', 0, '복권 값과 체력을 돌려받았다'); floatText('+' + won(res.back), 'plus'); }
+    else if (res.missed && !res.win) { banner.textContent = '놓쳤다 · 안 연 공에 당첨이 있었다' + fine; banner.className = 'tk-banner lose'; mourn('놓쳤다', '안 연 검은 공에 당첨 칸이 있었다'); }
     else { banner.textContent = '꽝' + (res.back ? ` · ${won(res.back)} 환불` : '') + fine; banner.className = 'tk-banner lose'; mourn('꽝', res.back ? `${won(res.back)} 환불` : ''); if (res.back) floatText('+' + won(res.back), 'plus'); }
     settleHold(); hud();
     info.innerHTML = ''; foot.innerHTML = '';
@@ -233,7 +237,7 @@ SCREENS.scratch = (root) => {
         h('div', { class: 'ptable' }, rows.map((r) => h('div', { class: 'prow' }, h('span', null, won(r.mult * t.base * k)), h('span', { class: 'dim-t' }, pct(r.pn))))),
         h('div', { class: 'pfoot', tip: o.capped ? '<div class="tt-name">운 감쇠</div><div class="tt-desc">긁는 복권은 운이 겹칠수록 효과가 줄어든다. 기대 당첨금이 그 복권 맨 값의 1.25배를 넘으면, 넘는 몫은 15%만 든다. 남는 행운은 다른 가게에서 그대로 쓰인다.</div>' : null }, '당첨 확률 ', h('b', null, pct(o.win)), o.capped ? h('i', { class: 'capchip' }, '감쇠') : null), evLine());
     }
-    { const tr = trapOf(t); if (tr && (t.kind || 'match') !== 'pick3') right.append(h('div', { class: 'trap-line', tip: `<div class="tt-name">벌점 무늬 · ${TRAPS[tr[0]].name}</div><div class="tt-desc">${TRAPS[tr[0]].rule}.<br>칸이 <b>반 넘게</b> 긁혀야 발동한다. 살짝 긁어 무늬를 보고 멈추면 벌이 없다.</div>` }, ico('scratch-sym', tr[0] === 'cat' ? 'blackcat' : tr[0], 0.5), h('span', null, `${TRAPS[tr[0]].name} ${tr[1]}칸`), h('i', null, TRAPS[tr[0]].rule))); }
+    { const tr = trapOf(t); if (tr && (t.kind || 'match') !== 'pick3') right.append(h('div', { class: 'trap-line', tip: `<div class="tt-name">벌점 무늬 · ${TRAPS[tr[0]].name}</div><div class="tt-desc">${TRAPS[tr[0]].rule}.<br>살짝 긁으면 공의 색만 보인다. <b>검은 공</b>은 벌점 무늬이거나 금액 칸이다. 당첨은 <b>연 칸</b>으로만 친다.</div>` }, ico('scratch-sym', tr[0] === 'cat' ? 'blackcat' : tr[0], 0.5), h('span', null, `검은 공 속 ${TRAPS[tr[0]].name} ${tr[1]}`), h('i', null, TRAPS[tr[0]].rule))); }
     right.append(nearLine(), toolLine());
     if (G.buffs.scanner) right.append(h('div', { class: 'hint hot' }, '스캐너 대기: 꽝이면 사지 않는다'));
   }

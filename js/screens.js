@@ -516,7 +516,7 @@ function weekIntro() {
     h('div', { class: 'kv' }, h('span', null, '알바 일당'), h('b', null, won(workWage()))),
     h('div', { class: 'kv', tip: '<div class="tt-name">한 방 상한</div><div class="tt-desc">한 번에 받을 수 있는 당첨금은 여기까지다. 큰 판은 뒤 장에서 열린다.</div>' }, h('span', null, '한 방 상한'), h('b', null, won(winCap()))),
     !G.endless && cpStart(G.week) ? h('div', { class: 'hint center' }, G.week > 1 ? `새 장의 시작. 이 장에서 파산하면 여기로 돌아온다(목숨 ${G.cpLives == null ? CP.lives : G.cpLives}/${CP.lives}).` : '첫 장에서 파산하면 처음부터 다시 한다. 둘째 장부터는 그 장의 처음으로 돌아온다.') : null,
-    G.week === 1 ? h('div', { class: 'hint center', html: '1장은 <b>복권방 편</b>이다. 칸은 <b>반 넘게</b> 긁혀야 열린다. 벌점 무늬는 살짝 긁어 보고 피하고, 꽝일 것 같으면 아래 <b>치트 칸의 도구</b>를 긁는 중에 누른다. 다른 가게는 장이 넘어가면 열린다.' }) : null,
+    G.week === 1 ? h('div', { class: 'hint center', html: '1장은 <b>복권방 편</b>이다. 살짝 긁으면 <b>공</b>만 보이고, 반 넘게 긁어야 열린다. <b>검은 공</b>은 벌점일 수도 당첨일 수도 있다. 꽝일 것 같으면 아래 <b>치트 칸의 도구</b>를 긁는 중에 누른다. 다른 가게는 장이 넘어가면 열린다.' }) : null,
     !G.endless && chapterAt(G.week) ? h('div', { class: 'hint hot center' }, `${chapterNow().name} 주. 이번만 넘기면 ${chapterNow().who}와의 셈이 끝난다.`) : isBoss() ? h('div', { class: 'hint hot center' }, '대목 주. 목표가 평소보다 크다.') : null,
     G.potGift ? h('div', { class: 'kv' }, h('span', null, '탐욕의 항아리'), h('b', { class: 'plus' }, '+' + won(G.potGift))) : null,
     G.heat ? h('div', { class: 'hint center' }, `빚 ${G.heat}등급 · 목표 +${Math.round(HEAT.target * G.heat * 100)}%`) : null,

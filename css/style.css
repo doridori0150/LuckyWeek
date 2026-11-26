@@ -1003,3 +1003,8 @@ button.sc-shelf.go { width: 100%; display: flex; justify-content: space-between;
 .shelf-icos { display: flex; gap: 1px; align-items: center; } .shelf-icos .sold { filter: grayscale(1) opacity(.35); }
 .slot.cheat.live { outline: 1px dashed var(--orange); outline-offset: -2px; }
 .ticket .cell { position: relative; }
+
+/* ── 공: 안 연 칸은 공만 보인다 ── */
+.ticket .cell.ball::before { content: ''; width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--ink); background: radial-gradient(circle at 35% 30%, #fff 0 18%, #e8e4d8 19% 100%); }
+.ticket .cell.ball.dark::before { background: radial-gradient(circle at 35% 30%, #6b6f8a 0 14%, #262b44 15% 100%); }
+.ticket .cell.ball.peeked::after { top: 2px; }

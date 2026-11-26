@@ -156,9 +156,9 @@ const CHEATS = [
   // 긁기 도구: use 'live' = 복권을 긁는 도중에 아래 치트 칸에서 눌러 쓴다
   { id: 'glue', sc: true, name: '딱풀', price: 3000, use: 'live', pick: 'open', desc: '긁는 중: 열린 칸 하나를, 열린 칸에 <b>둘 있는 금액</b>(가장 큰 것)으로 바꾼다. 꽝이 당첨이 된다.<br>도구로 만든 당첨은 가장 싼 복권 값의 <b>5배</b>까지.' },
   { id: 'tape', sc: true, name: '수정테이프', price: 1500, use: 'live', pick: 'open', desc: '긁는 중: 열린 칸 하나를 덮고 <b>다시 뽑는다</b>. 무엇이 나올지는 모른다.<br>도구로 만든 당첨은 가장 싼 복권 값의 <b>5배</b>까지.' },
-  { id: 'magnifier', sc: true, name: '돋보기', price: 1200, use: 'live', desc: '긁는 중: 안 긁은 칸 <b>셋</b>이 무엇인지 미리 본다.' },
+  { id: 'magnifier', sc: true, name: '돋보기', price: 1500, use: 'live', desc: '긁는 중: 안 연 칸 <b>셋</b>의 속을 미리 본다. <b>검은 공</b>부터 본다.' },
   { id: 'eraser', sc: true, name: '지우개', price: 1500, use: 'live', desc: '긁는 중: 방금 드러난 <b>벌점 무늬</b>를 지운다. 벌금과 날린 당첨금을 돌려받는다.' },
-  { id: 'tweezers', sc: true, name: '핀셋', price: 1500, use: 'live', desc: '긁는 중: 아직 안 드러난 <b>벌점 무늬 하나</b>를 뽑아낸다. 그 자리는 금액 칸이 된다.' },
+  { id: 'tweezers', sc: true, name: '핀셋', price: 1500, use: 'live', desc: '긁는 중: 검은 공 속의 <b>벌점 무늬 하나</b>를 뽑아낸다. 그 자리는 금액 칸이 된다(어느 공인지는 알려 주지 않는다).' },
   { id: 'sticker', sc: true, name: '금딱지', price: 2000, use: 'live', desc: '긁는 중: 이 장의 당첨금 <b>+30%</b>. 당첨인 걸 보고 붙여도 된다.' },
   { id: 'insure', sc: true, name: '보험 쪽지', price: 1500, use: 'live', desc: '긁는 중: <b>다섯 칸을 열기 전에</b> 쓰면, 이 장이 꽝일 때 값을 돌려받는다.' },
   { id: 'marker', sc: true, name: '매직펜', price: 2500, use: 'arm', desc: '다음 긁는 복권이 당첨이면 <b>한 등급 위</b> 당첨금.' },
@@ -221,15 +221,16 @@ const BOARDS = [
   { name: 'VIP 라운지', b: 'tickets-b', tickets: [['플래티넘 코인', 'b5_0', 'ink'], ['다이아 클로버', 'b5_1', 'green'], ['돼지 금고', 'b5_2', 'copper'], ['로열 크라운', 'b5_3', 'plum'], ['블랙 다이아몬드', 'b5_4', 'ink']] },
 ];
 // ── 벌점 무늬 ── 보통 복권의 아홉 칸에 섞여 나온다(작가 2026-11-26 「레퍼런스 게임 느낌 · 꽝일 것 같을 때 치트로 판을 뒤집는」).
-//   칸은 반 넘게 긁혀야 열린다(OPEN_AT). 벌점 무늬도 그때 발동하므로, 살짝 긁어 무늬를 엿보고 멈추면 벌이 없다. 큰 동전일수록 한 번에 많이 벗겨져 조심해야 한다.
-//   fine = 벌금(복권 값의 배수) · warn = 처음 warn번은 경고만 · void = 그 장의 당첨금 몰수 · pct = 가진 돈의 비율(값의 min~max배 사이)
+//   칸마다 공이 들어 있다(작가 2026-11-26 「이 정도 긁으면 다 알아 버린다 · 숫자를 공 같은 것에 넣어서 훼이크」). 살짝 긁으면 공의 색만 보이고, 칸이 반 넘게 긁혀야(OPEN_AT) 공이 깨져 속이 나온다.
+//   흰 공 = 금액 칸, 검은 공 = 벌점 무늬이거나 금액 칸(당첨 칸일 수도 있다). 당첨은 열린 칸으로만 친다 — 검은 공을 열지 말지가 판단이다.
+//   fine = 벌금(복권 값의 배수) · warn = 처음 warn번은 경고만 · pct = 가진 돈의 비율(값의 min~max배 사이). (void = 그 장의 당첨금 몰수: 규칙은 남아 있지만 지금은 쓰지 않는다)
 const OPEN_AT = 0.5;
 const TRAPS = {
-  worm: { name: '벌레', fine: 0.5, rule: '벌금 = 복권 값의 절반' },
-  cat: { name: '검은 고양이', fine: 1, rule: '벌금 = 복권 값' },
-  snake: { name: '뱀눈', fine: 2.5, warn: 1, rule: '하나는 경고, 둘이면 벌금 = 값의 2.5배' },
-  thief: { name: '도둑', pct: 0.04, min: 0.5, max: 3, rule: '가진 돈의 4%를 훔쳐 간다' },
-  bomb: { name: '폭탄', fine: 1, void: true, rule: '이 장의 당첨금을 날리고 벌금 = 복권 값' },
+  worm: { name: '벌레', fine: 0.3, rule: '벌금 = 복권 값의 30%' },
+  cat: { name: '검은 고양이', fine: 0.35, rule: '벌금 = 복권 값의 35%' },
+  snake: { name: '뱀눈', fine: 1.5, warn: 1, rule: '하나는 경고, 둘이면 벌금 = 값의 1.5배' },
+  thief: { name: '도둑', pct: 0.03, min: 0.3, max: 2, rule: '가진 돈의 3%를 훔쳐 간다' },
+  bomb: { name: '폭탄', fine: 0.4, rule: '벌금 = 복권 값의 40%' },
 };
 // 판마다 · 자리마다 놓이는 벌점 무늬 [무늬, 칸 수]. 세 칸 긁기(셋째 자리)에는 없다. 첫 판 첫 복권은 벌점이 없다(긁는 법을 익히는 자리)
 const TRAP_BOARDS = [
@@ -239,6 +240,8 @@ const TRAP_BOARDS = [
   [['thief', 1], ['cat', 2], null, ['bomb', 1], ['snake', 3]],
   [['worm', 2], ['thief', 2], null, ['cat', 2], ['bomb', 2]],
 ];
+const DARK_WIN = { p: 0.35, bonus: 0.5 };   // 당첨 장에서 당첨 칸 하나가 검은 공에 숨을 확률 · 그걸 열어 당첨되면 붙는 덤
+const DARK_EXTRA = [1, 2];   // 검은 공에 벌점 무늬 말고 섞이는 금액 칸 수(최소 · 최대)
 const TOOL_CAP = 5;   // 도구(딱풀 · 수정테이프 · 핀셋)로 만든 당첨의 상한 = 그 판에서 가장 싼 복권 값의 몇 배
 const START_CHEATS = ['glue', 'magnifier'];   // 새 판을 시작할 때 쥐고 있는 긁기 도구
 // 아깝다 게이지 — 긁는 복권이 꽝일 때마다 한 칸. need칸이 차면 다음 보통 복권은 당첨이면 2배, 꽝이면 값과 체력을 돌려받는다(기본으로 있다. 천장은 스킬 쪽)
@@ -255,7 +258,7 @@ const BONUS = { x2: { label: '×2', p: 0.1, text: '당첨금 2배' }, free: { la
 // 긁는 동전 — 산 것 중 가장 좋은 것을 쓴다. r = 긁는 폭
 const COINS = [
   { id: 'c10', name: '10원 동전', price: 0, r: 9, desc: '굴러다니던 동전' },
-  { id: 'c100', name: '100원 동전', price: 3000, r: 12, refund: 0.1, peek: 1, desc: '넓게 긁힌다 · 꽝이면 10% 환불 · 한 장에 한 번 「톡톡」(안 긁은 칸 엿보기)' },
+  { id: 'c100', name: '100원 동전', price: 3000, r: 12, refund: 0.1, peek: 1, desc: '넓게 긁힌다 · 꽝이면 10% 환불 · 한 장에 한 번 「톡톡」(공 하나의 속을 본다)' },
   { id: 'c500', name: '500원 동전', price: 12000, r: 15, refund: 0.2, peek: 1, desc: '더 넓게 긁힌다 · 꽝이면 20% 환불 · 「톡톡」 한 번' },
   { id: 'yeop', name: '행운의 엽전', price: 40000, r: 15, refund: 0.2, luck: 0.1, peek: 2, desc: '꽝이면 20% 환불 · 긁는 복권 당첨 확률 +10% · 「톡톡」 두 번' },
   { id: 'gold', name: '황금 동전', price: 150000, r: 18, refund: 0.2, luck: 0.1, gold: 2, peek: 3, desc: '위 효과 전부 · 황금 복권이 2배 자주 나온다 · 「톡톡」 세 번' },
