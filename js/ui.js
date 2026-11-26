@@ -44,7 +44,7 @@ function spr(kind, bundle, id, w, hh, fallback) {
 const relicIco = (id, scale) => { const d = relicDef(id), i = ico(d.b, id, scale); i._ph = d.name; return i; };
 const cheatIco = (id, scale) => { const i = ico(cheatDef(id).sp ? 'cheat-sp' : cheatDef(id).sc ? 'cheat-sc' : 'cheat', id, scale); i._ph = cheatDef(id).name; return i; };
 const relicTip = (id) => { const d = relicDef(id), n = G && SETS.tags.includes(d.tag) ? setCount(d.tag) : -1; return `<div class="tt-name">${d.name}</div><div class="tt-sub"><span class="rar rar-${d.rar}">${RARITY[d.rar].ko}</span> ${TAGS[d.tag]} 유물</div><div class="tt-desc">${d.desc}</div>` + (n >= 0 ? `<div class="tt-sub">${TAGS[d.tag]} 세트 ${n}개 — ${SETS.luckAt}개: 당첨 확률 +${Math.round(SETS.luck * 100)}% · ${SETS.payAt}개: 당첨금 +${Math.round(SETS.pay * 100)}%</div>` : '') + (AWAKE[id] ? `<div class="tt-sub awk${META.ach[AWAKE[id][0]] ? ' on' : ''}">${META.ach[AWAKE[id][0]] ? '★ 각성' : `업적 「${(ACH.find((a) => a.id === AWAKE[id][0]) || {}).name}」을 따면 각성`}: ${AWAKE[id][1]}</div>` : ''); };
-const cheatTip = (id) => { const d = cheatDef(id); return `<div class="tt-name">${d.name}</div><div class="tt-sub">치트 · ${d.use === 'now' ? '누르면 바로' : '쓰면 대기'}</div><div class="tt-desc">${d.desc}${d.bad ? `<br><span class="tt-bad">대가: ${d.bad}</span>` : ''}</div>`; };
+const cheatTip = (id) => { const d = cheatDef(id); return `<div class="tt-name">${d.name}</div><div class="tt-sub">치트 · ${d.use === 'now' ? '누르면 바로' : d.use === 'live' ? '긁는 중에 누른다' : '쓰면 대기'}</div><div class="tt-desc">${d.desc}${d.bad ? `<br><span class="tt-bad">대가: ${d.bad}</span>` : ''}</div>`; };
 
 // ── 단추 ──
 // kind: 'main' 주 행동 · '' 보조 · 'danger' 되돌릴 수 없음.  off = 꺼진 이유(글자가 이유로 바뀐다)
@@ -193,8 +193,8 @@ function hud() {
   const cheats = h('div', { class: 'slots' }, h('span', { class: 'slots-lbl' }, '치트'));
   for (let i = 0; i < cheatSlots(); i++) {
     const id = G.cheats[i];
-    const s = h('div', { class: 'slot cheat' + (id ? '' : ' empty') + (id && cheatDef(id).sp ? ' sp' : ''), tip: id ? cheatTip(id) : null }, id && cheatIco(id));
-    if (id) s.onclick = () => { if (!BUSY) { SFX.click(); cheatPopup(i); } };
+    const s = h('div', { class: 'slot cheat' + (id ? '' : ' empty') + (id && cheatDef(id).sp ? ' sp' : '') + (id && cheatDef(id).use === 'live' ? ' live' : ''), tip: id ? cheatTip(id) : null }, id && cheatIco(id));
+    if (id) s.onclick = () => { if (typeof LIVE !== 'undefined' && LIVE) { if (cheatsBlocked()) { SFX.deny(); toast('단속 중에는 못 쓴다'); } else LIVE.use(id); } else if (!BUSY) { SFX.click(); cheatPopup(i); } };
     cheats.append(s);
   }
   const buffs = h('div', { class: 'buffs' });
@@ -239,7 +239,7 @@ function relicPopup(id) {
 }
 function cheatPopup(i) {
   const id = G.cheats[i], d = cheatDef(id), block = cheatBlock(id);
-  const w = modal(h('div', { class: 'item-pop' }, h('div', { class: 'item-head' }, cheatIco(id, 2), h('div', null, h('div', { class: 'tt-sub' }, '치트 · ' + (d.use === 'now' ? '누르면 바로' : '쓰면 대기')), h('div', { class: 'p', html: d.desc }))),
+  const w = modal(h('div', { class: 'item-pop' }, h('div', { class: 'item-head' }, cheatIco(id, 2), h('div', null, h('div', { class: 'tt-sub' }, '치트 · ' + (d.use === 'now' ? '누르면 바로' : d.use === 'live' ? '긁는 중에 누른다' : '쓰면 대기')), h('div', { class: 'p', html: d.desc }))),
     h('div', { class: 'row end' }, btn('닫기', '', () => closeModal(w)), btn('쓴다', 'main', () => { closeModal(w); const r = useCheat(i); if (r) { SFX.buy(); toast(r.msg); rerender(); } }, block))), { title: d.name });
 }
 

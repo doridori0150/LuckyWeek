@@ -978,3 +978,28 @@ button.sc-shelf.go { width: 100%; display: flex; justify-content: space-between;
 .shelf-kind { font: 9px/11px G9; color: var(--brown); } .shelf-kind.rel { color: var(--plum, #6b3fa0); font-weight: bold; }
 .lv .cell.stolen { text-decoration: line-through; opacity: .55; }
 .s-left .stampcard span, .s-left .stampcard b, .s-left .stampcard i { white-space: nowrap; } .s-left .stampcard i { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+
+/* ── 스킬 카드 정돈: 모든 카드가 같은 크기, 단마다 같은 높이 ── */
+.modal-body .sk-cols { align-items: stretch; min-height: 204px; }
+.sk { display: flex; flex-direction: column; gap: 1px; height: 59px; padding: 3px 5px; box-sizing: border-box; flex: none; }
+.sk .sk-head { display: flex; align-items: center; gap: 4px; height: 18px; justify-content: flex-start; } .sk .sk-head b { white-space: nowrap; }
+.sk .sk-head em { margin-left: 0; white-space: nowrap; } .sk-act { margin-left: auto; display: flex; align-items: center; min-width: 0; }
+.sk .sk-act .btn { height: 16px; min-width: 40px; } .sk .sk-act .room-own { padding: 0; }
+.sk .sk-act .sk-need { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sk .sk-desc { height: 33px; min-height: 0; overflow: hidden; }
+.sk-col > .sk { align-self: stretch; width: auto; min-width: 0; margin: 0; } .sk-col > .sk-tier { align-self: stretch; text-align: center; }
+.sk .sk-head { min-width: 0; } .sk-act { flex: 1 1 0; justify-content: flex-end; overflow: hidden; }
+.sk { align-items: stretch; } .modal.xwide { width: 628px; }
+.sk-col.skdan + .sk-col.skdan { border-left: 2px dotted var(--tan); padding-left: 5px; } .sk-col > .sk-tier { border-bottom-width: 1px; }
+
+/* ── 긁는 판: 벌점 무늬 · 긁는 중 도구 ── */
+.ticket .cell { display: flex; align-items: center; justify-content: center; gap: 3px; } .ticket .cell .c-val { font-weight: bold; }
+.ticket .cell.trap { background: #3e2731; color: #ff8a8a; flex-direction: column; gap: 0; } .ticket .cell.trap .c-trap { font: 9px/10px G9; }
+.ticket .cell.trap.sprung { background: var(--red-dk); color: var(--white); } .ticket .cell.trap.erased { background: var(--mist); color: var(--steel); text-decoration: line-through; }
+.ticket .cell.rest { opacity: .55; } .ticket .cell.fixed { outline: 2px dashed var(--orange); outline-offset: -3px; }
+.ticket.shake { animation: tkshake .1s steps(2) 4; } @keyframes tkshake { 0% { transform: translateX(-2px); } 100% { transform: translateX(2px); } }
+.ticket .cell.peeked::after { content: attr(data-peek); position: absolute; z-index: 3; font: bold 9px/11px G9; padding: 0 3px; border: 1px solid var(--ink); background: var(--green); color: var(--ink); pointer-events: none; } .ticket .cell.peeked.bad::after { background: var(--red-dk); color: var(--white); }
+.trap-line { display: flex; align-items: center; gap: 4px; font: 9px/11px G9; background: #3e2731; color: var(--white); padding: 1px 4px; } .trap-line span { font-weight: bold; color: #ff8a8a; white-space: nowrap; } .trap-line i { font-style: normal; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.shelf-icos { display: flex; gap: 1px; align-items: center; } .shelf-icos .sold { filter: grayscale(1) opacity(.35); }
+.slot.cheat.live { outline: 1px dashed var(--orange); outline-offset: -2px; }
+.ticket .cell { position: relative; }

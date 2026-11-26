@@ -516,7 +516,7 @@ function weekIntro() {
     h('div', { class: 'kv' }, h('span', null, '알바 일당'), h('b', null, won(workWage()))),
     h('div', { class: 'kv', tip: '<div class="tt-name">한 방 상한</div><div class="tt-desc">한 번에 받을 수 있는 당첨금은 여기까지다. 큰 판은 뒤 장에서 열린다.</div>' }, h('span', null, '한 방 상한'), h('b', null, won(winCap()))),
     !G.endless && cpStart(G.week) ? h('div', { class: 'hint center' }, G.week > 1 ? `새 장의 시작. 이 장에서 파산하면 여기로 돌아온다(목숨 ${G.cpLives == null ? CP.lives : G.cpLives}/${CP.lives}).` : '첫 장에서 파산하면 처음부터 다시 한다. 둘째 장부터는 그 장의 처음으로 돌아온다.') : null,
-    G.week === 1 ? h('div', { class: 'hint center', html: '1장은 <b>복권방 편</b>이다. 보통 복권으로 도장을 모으면 <b>특별 복권</b>(폭탄 돌리기 · 짝 맞추기 · 사다리 타기)이 열린다. 다른 가게는 장이 넘어가면 열린다.' }) : null,
+    G.week === 1 ? h('div', { class: 'hint center', html: '1장은 <b>복권방 편</b>이다. 칸은 <b>반 넘게</b> 긁혀야 열린다. 벌점 무늬는 살짝 긁어 보고 피하고, 꽝일 것 같으면 아래 <b>치트 칸의 도구</b>를 긁는 중에 누른다. 다른 가게는 장이 넘어가면 열린다.' }) : null,
     !G.endless && chapterAt(G.week) ? h('div', { class: 'hint hot center' }, `${chapterNow().name} 주. 이번만 넘기면 ${chapterNow().who}와의 셈이 끝난다.`) : isBoss() ? h('div', { class: 'hint hot center' }, '대목 주. 목표가 평소보다 크다.') : null,
     G.potGift ? h('div', { class: 'kv' }, h('span', null, '탐욕의 항아리'), h('b', { class: 'plus' }, '+' + won(G.potGift))) : null,
     G.heat ? h('div', { class: 'hint center' }, `빚 ${G.heat}등급 · 목표 +${Math.round(HEAT.target * G.heat * 100)}%`) : null,
@@ -800,19 +800,21 @@ function skillBox(after, tab) {
   const card = (d) => {
     const lv = skill(d.id), max = d.cost.length, c = skillCost(d.id);
     const miss = lv ? [] : skillNeed(d.id), nd = (d.need || []).map((n) => skillDef(n).name).join(' · ');
-    return h('div', { class: 'sk' + (lv >= max ? ' full' : '') + (miss.length ? ' locked' : '') + (lv ? ' got' : '') }, h('div', { class: 'sk-head' }, h('b', null, d.name, d.mix ? h('em', null, d.mix) : null), h('span', { class: 'pips' }, d.cost.map((_, i) => h('i', { class: i < lv ? 'on' : '' })))),
-      h('div', { class: 'sk-desc', html: d.desc + (nd ? `<i class="sk-need${miss.length ? '' : ' ok'}">← ${nd}</i>` : '') }),
-      miss.length ? h('span', { class: 'room-own lockt' }, '선행 필요') : lv >= max ? h('span', { class: 'room-own' }, '다 배움') : (() => { const b = btn(fishTag(c), 'main', () => { if (buySkill(d.id)) { SFX.buy(); re(); } }, META.fish < c ? `멸치 ${c}` : ''); b._tip = `<div class="tt-name">${lv ? '한 단계 더 배운다' : '배운다'}</div><div class="tt-desc">멸치 ${c}마리</div>`; return b; })());
+    // 카드는 모두 같은 크기: 머리 줄(이름 · 단계 점 | 배우기 단추나 상태) + 설명 세 줄
+    const act = miss.length ? h('span', { class: 'sk-need', title: '먼저 배울 것: ' + nd }, '← ' + nd) : lv >= max ? h('span', { class: 'room-own' }, '다 배움') : (() => { const b = btn(fishTag(c), 'main', () => { if (buySkill(d.id)) { SFX.buy(); re(); } }, META.fish < c ? `멸치 ${c}` : ''); b._tip = `<div class="tt-name">${lv ? '한 단계 더 배운다' : '배운다'}</div><div class="tt-desc">멸치 ${c}마리</div>`; return b; })();
+    return h('div', { class: 'sk' + (lv >= max ? ' full' : '') + (miss.length ? ' locked' : '') + (lv ? ' got' : '') },
+      h('div', { class: 'sk-head' }, h('b', null, d.name), h('span', { class: 'pips' }, d.cost.map((_, i) => h('i', { class: i < lv ? 'on' : '' }))), d.mix && !miss.length ? h('em', null, d.mix) : null, h('span', { class: 'sk-act' }, act)),
+      h('div', { class: 'sk-desc', html: d.desc }));
   };
   const list = SKILLS.filter((d) => d.branch === tab), deep = Math.max(...list.map((d) => skillDepth(d.id)));
   // 테크 트리: 왼쪽 칸에서 오른쪽 칸으로 이어진다(선행 스킬을 배워야 다음이 열린다). 한 칸짜리 갈래(섞기)는 셋으로 나눠 놓는다
-  const per = Math.ceil(list.length / 3), cols = deep > 0 ? [0, 1, 2].map((k) => h('div', { class: 'sk-col tier' }, h('div', { class: 'sk-tier' }, `${k + 1}단` + (k ? ' ←' : '')), list.filter((d) => Math.min(2, skillDepth(d.id)) === k).map(card))) : [0, 1, 2].map((k) => h('div', { class: 'sk-col' }, list.slice(k * per, k * per + per).map(card)));
+  const per = Math.ceil(list.length / 3), cols = deep > 0 ? [...Array(deep + 1).keys()].map((k) => h('div', { class: 'sk-col skdan' }, h('div', { class: 'sk-tier' }, (k ? '→ ' : '') + `${k + 1}단`), list.filter((d) => skillDepth(d.id) === k).map(card))) : [0, 1, 2].map((k) => h('div', { class: 'sk-col' }, list.slice(k * per, k * per + per).map(card)));
   const say = { tail: '<b>꼬리</b>는 밑천이다냥. 시작이 넉넉해져.', paw: '<b>발바닥</b>은 운이다냥. 한번 배운 건 다음 판에도 가.', whisker: '<b>수염</b>은 눈치다냥. 남보다 먼저 알고 먼저 간다.', work: '<b>노동</b>은 바닥을 받쳐 주는 갈래다냥. 일만 해서는 못 넘겨.', lotto: '<b>복권</b>은 초반을 끌고 가는 갈래다냥.', gamble: '<b>도박</b>은 판이 큰 대신 흔들린다냥.', invest: '<b>투자</b>는 느리지만 자는 동안에도 번다냥.', mix: '두 갈래를 <b>섞으면</b> 길이 하나 더 생긴다냥.' }[tab];
   const w = modal(h('div', { class: 'skills' },
     h('div', { class: 'boki-row' }, mascot('idle', 64), h('div', { class: 'boki-say', html: `멸치 <b>${META.fish}마리</b>. ${say}<br><span class="dim-t">멸치는 주를 넘길 때, 업적을 딸 때 받는다.</span>` }), h('div', { class: 'fishbig' }, fishTag(META.fish))),
     h('div', { class: 'tabs' }, SKILL_TABS.map(([id, name]) => { const b = h('button', { class: 'tab' + (id === tab ? ' on' : '') }, name); b.onclick = () => { SFX.click(); tab = id; re(); }; return b; })),
-    h('div', { class: 'sk-cols' }, cols),
-    h('div', { class: 'row end' }, btn('닫기', '', () => closeModal(w)))), { title: '복이의 스킬', cls: 'xwide', onClose: after });
+    h('div', { class: 'sk-cols n' + cols.length }, cols),
+    h('div', { class: 'row end' }, skillSpent() ? btn(['스킬 초기화 · 돌려받기 ', fishTag(skillSpent())], '', () => confirmBox('스킬 초기화', `배운 스킬을 모두 잊고 멸치 ${skillSpent()}마리를 돌려받는다.`, '초기화한다', () => { resetSkills(); re(); })) : null, btn('닫기', '', () => closeModal(w)))), { title: '복이의 스킬', cls: 'xwide', onClose: after });
 }
 // ───────── 도감 · 업적 ─────────
 const COLL_TABS = [['relic', '유물 · 치트'], ['tix', '복권'], ['life', '살림'], ['ach', '업적'], ['rec', '기록']];

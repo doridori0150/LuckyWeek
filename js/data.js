@@ -61,12 +61,12 @@ const RELICS = [
   { id: 'receipt', b: 'relic-b', name: '영수증 뭉치', rar: 'c', tag: 's', desc: '꽝인 긁는 복권 값의 <b>40%</b>를 돌려받는다.' },
   { id: 'goldfoil', b: 'relic-b', name: '금박 스티커', rar: 'r', tag: 's', desc: '긁는 복권이 당첨되면 <b>30%</b> 확률로 한 등급 위 당첨금.' },
   { id: 'scratcher', b: 'relic-b', name: '황금 긁개', rar: 'l', tag: 's', desc: '긁는 복권 당첨금 <b>2배</b>.' },
-  { id: 'bombsquad', b: 'relic-sc', name: '폭탄 처리반', rar: 'c', tag: 's', desc: '폭탄 · 뱀눈으로 다 날려도 쌓인 돈의 <b>절반</b>을 건진다.' },
-  { id: 'twins', b: 'relic-sc', name: '쌍둥이 방울', rar: 'c', tag: 's', desc: '짝 맞추기의 짝 상금 <b>+50%</b>.' },
-  { id: 'climber', b: 'relic-sc', name: '등산 갈고리', rar: 'c', tag: 's', desc: '사다리 타기의 층마다 맞을 확률 <b>+8%p</b>.' },
-  { id: 'thumb', b: 'relic-sc', name: '은박 엄지', rar: 'c', tag: 's', desc: '특별 복권 값 <b>−25%</b>.' },
+  { id: 'bombsquad', b: 'relic-sc', name: '폭탄 처리반', rar: 'c', tag: 's', desc: '벌점 무늬의 벌금과 날리는 당첨금이 <b>절반</b>.' },
+  { id: 'twins', b: 'relic-sc', name: '쌍둥이 방울', rar: 'c', tag: 's', desc: '도구로 만든 당첨의 상한이 <b>두 배</b>로 는다.' },
+  { id: 'climber', b: 'relic-sc', name: '등산 갈고리', rar: 'c', tag: 's', desc: '복권 한 장에서 <b>처음</b> 드러난 벌점 무늬는 그냥 지나간다.' },
+  { id: 'thumb', b: 'relic-sc', name: '은박 엄지', rar: 'c', tag: 's', desc: '복권방 매대의 긁기 도구 값 <b>−25%</b>.' },
   { id: 'collector2', b: 'relic-sc', name: '꽝 다발', rar: 'r', tag: 's', desc: '아깝다 게이지가 <b>한 칸 적게</b> 차도 터진다.' },
-  { id: 'luckypen', b: 'relic-sc', name: '행운의 펜', rar: 'r', tag: 's', desc: '특별 복권을 끝까지 해내면(다 긁기 · 짝 둘 이상 · 꼭대기) 암표 <b>+1</b>.' },
+  { id: 'luckypen', b: 'relic-sc', name: '행운의 펜', rar: 'r', tag: 's', desc: '긁는 중에 도구로 꽝을 당첨으로 <b>뒤집으면</b> 암표 +1.' },
   // 로또
   { id: 'ballthief', b: 'relic-b', name: '빼돌린 공', rar: 'c', tag: 'l', desc: '로또 공이 <b>4개</b> 줄어든다. (다음 주 추첨부터, 이번 주에 아직 안 샀으면 바로)' },
   { id: 'rigged', b: 'relic-b', name: '손본 추첨기', rar: 'r', tag: 'l', desc: '로또 공이 <b>6개</b> 줄어든다. (다음 주 추첨부터, 이번 주에 아직 안 샀으면 바로)' },
@@ -153,18 +153,17 @@ const CHEATS = [
   { id: 'fortune', name: '오늘의 운세', price: 2500, use: 'now', desc: '오늘 하루 모든 당첨 확률 <b>+20%</b>.' },
   { id: 'digitnote', name: '끝자리 쪽지', price: 3000, use: 'now', desc: '이번 주 연금복권의 <b>끝자리 숫자</b>를 알아낸다.' },
   // 긁기 도구(sc) — 긁는 복권에서만 쓴다. 복권방의 「오늘의 도구」로 하루 하나씩 나오고, 치트 팩 · 쿠지에서도 나온다
-  { id: 'eraser', sc: true, name: '지우개', price: 2000, use: 'arm', for: 'grid', desc: '다음 <b>벌점 무늬 복권</b>(폭탄 · 벌레 · 뱀눈 · 도둑)의 벌점 칸이 하나 준다.' },
-  { id: 'magnifier', sc: true, name: '돋보기', price: 2000, use: 'arm', desc: '다음 특별 복권에서 「톡톡」을 <b>3번</b> 더 쓴다.' },
-  { id: 'glue', sc: true, name: '풀', price: 2000, use: 'arm', for: 'pair', desc: '다음 <b>짝 맞추기</b>에서 <b>두 칸</b>을 더 긁는다.' },
-  { id: 'tape', sc: true, name: '테이프', price: 2500, use: 'arm', for: 'ladder', desc: '다음 <b>사다리 타기</b>에서 한 번 틀려도 버틴다.' },
-  { id: 'marker', sc: true, name: '매직펜', price: 2500, use: 'arm', desc: '다음 보통 복권이 당첨이면 <b>한 등급 위</b> 당첨금.' },
+  // 긁기 도구: use 'live' = 복권을 긁는 도중에 아래 치트 칸에서 눌러 쓴다
+  { id: 'glue', sc: true, name: '딱풀', price: 3000, use: 'live', pick: 'open', desc: '긁는 중: 열린 칸 하나를, 열린 칸에 <b>둘 있는 금액</b>(가장 큰 것)으로 바꾼다. 꽝이 당첨이 된다.<br>도구로 만든 당첨은 가장 싼 복권 값의 <b>5배</b>까지.' },
+  { id: 'tape', sc: true, name: '수정테이프', price: 1500, use: 'live', pick: 'open', desc: '긁는 중: 열린 칸 하나를 덮고 <b>다시 뽑는다</b>. 무엇이 나올지는 모른다.<br>도구로 만든 당첨은 가장 싼 복권 값의 <b>5배</b>까지.' },
+  { id: 'magnifier', sc: true, name: '돋보기', price: 1200, use: 'live', desc: '긁는 중: 안 긁은 칸 <b>셋</b>이 무엇인지 미리 본다.' },
+  { id: 'eraser', sc: true, name: '지우개', price: 1500, use: 'live', desc: '긁는 중: 방금 드러난 <b>벌점 무늬</b>를 지운다. 벌금과 날린 당첨금을 돌려받는다.' },
+  { id: 'tweezers', sc: true, name: '핀셋', price: 1500, use: 'live', desc: '긁는 중: 아직 안 드러난 <b>벌점 무늬 하나</b>를 뽑아낸다. 그 자리는 금액 칸이 된다.' },
+  { id: 'sticker', sc: true, name: '금딱지', price: 2000, use: 'live', desc: '긁는 중: 이 장의 당첨금 <b>+30%</b>. 당첨인 걸 보고 붙여도 된다.' },
+  { id: 'insure', sc: true, name: '보험 쪽지', price: 1500, use: 'live', desc: '긁는 중: <b>다섯 칸을 열기 전에</b> 쓰면, 이 장이 꽝일 때 값을 돌려받는다.' },
+  { id: 'marker', sc: true, name: '매직펜', price: 2500, use: 'arm', desc: '다음 긁는 복권이 당첨이면 <b>한 등급 위</b> 당첨금.' },
   { id: 'scissors', sc: true, name: '가위', price: 1500, use: 'now', desc: '꽝 복권을 오려 붙인다. <b>아깝다 게이지</b>가 가득 찬다.' },
-  { id: 'tweezers', sc: true, name: '핀셋', price: 2000, use: 'arm', for: 'grid', desc: '다음 <b>벌점 무늬 복권</b>에서 처음 긁는 칸은 벌점이 아니다.' },
-  { id: 'highlighter', sc: true, name: '형광펜', price: 2500, use: 'arm', for: 'pair', desc: '다음 <b>짝 맞추기</b>에서 짝 하나의 <b>두 칸</b>이 처음부터 보인다.' },
-  { id: 'ruler', sc: true, name: '자', price: 2000, use: 'arm', for: 'ladder', desc: '다음 <b>사다리 타기</b>의 1층은 그냥 올라간다.' },
-  { id: 'sticker', sc: true, name: '금딱지', price: 2500, use: 'arm', desc: '다음 특별 복권의 상금 <b>+30%</b>.' },
-  { id: 'insure', sc: true, name: '보험 쪽지', price: 2000, use: 'arm', desc: '다음 긁는 복권이 꽝이면 <b>값을 돌려받는다</b>.' },
-  { id: 'halfcoupon', sc: true, name: '반값 쿠폰', price: 1500, use: 'arm', desc: '다음 특별 복권을 <b>반값</b>에 산다.' },
+  { id: 'halfcoupon', sc: true, name: '반값 쿠폰', price: 1000, use: 'arm', desc: '다음 긁는 복권을 <b>반값</b>에 산다.' },
   // 특급 치트(sp) — 장날의 떠돌이 상인만 판다. 세지만 대가(bad)가 붙는다. 치트 칸을 같이 쓴다
   { id: 'debtnote', sp: true, name: '빚 문서', use: 'now', desc: '지금 이번 주 목표의 <b>30%</b>를 받는다.', bad: '다음 주 목표가 그 돈의 1.4배만큼 늘어난다.' },
   { id: 'allin', sp: true, name: '올인 부적', use: 'now', desc: '오늘 남은 판 전부 당첨금 <b>2배</b>.', bad: '오늘은 꽝 환불을 하나도 못 받는다.' },
@@ -221,24 +220,27 @@ const BOARDS = [
   { name: '강남 1등 명당', b: 'tickets-b', tickets: [['금괴 한 줄', 'b4_0', 'amber'], ['황금 클로버', 'b4_1', 'green'], ['황금 돼지 저택', 'b4_2', 'copper'], ['회장님 금고', 'b4_3', 'plum'], ['블루 다이아', 'b4_4', 'ink']] },
   { name: 'VIP 라운지', b: 'tickets-b', tickets: [['플래티넘 코인', 'b5_0', 'ink'], ['다이아 클로버', 'b5_1', 'green'], ['돼지 금고', 'b5_2', 'copper'], ['로열 크라운', 'b5_3', 'plum'], ['블랙 다이아몬드', 'b5_4', 'ink']] },
 ];
-// ── 특별 복권 ── 긁는 동안 판단이 들어가는 복권(1장 = 즉석 복권 편, 작가 2026-11-25 「긁는 재미를 늘린다」). 값 = price × 그 판의 단위, need = 도장
-//   mine(폭탄 돌리기): 아홉 칸 가운데 bombs칸이 폭탄. 긁은 칸의 돈이 쌓이고, 언제든 멈춰서 받는다. 폭탄이면 다 날린다. 다 긁으면 clear배.
-//          행운이 높으면 첫 폭탄이 불발일 수 있다(dud). 좋은 동전은 한 장에 몇 번 「톡톡」 두드려 폭탄인지 미리 본다(COINS의 peek)
-//   pair(짝 맞추기): 아홉 칸에 짝 넷과 꽝 하나. picks칸만 긁는다. 짝이 맞을 때마다 그 돈을 받는다. 행운이 높으면 한 칸 더(extra)
-//   ladder(사다리 타기): 층마다 셋 중 하나를 긁는다. 맞으면 상금이 오르고 다음 층으로, 틀리면 끝. 층마다 멈출 수 있다
-// kind: grid(벌점 무늬가 숨은 아홉 칸 · 언제든 멈춘다) · pair · ladder. 값(price) · 도장(need)은 자리(SP_SLOTS)가 정하고, 어느 판에 무엇이 놓이는지는 SP_BOARDS
-// grid의 벌점(haz): bomb 다 날리고 끝 / worm 쌓인 돈 절반 / cat 쌓인 돈 0(계속 긁는다) / snake 두 번째에 다 날리고 끝 / thief 열린 칸 중 가장 큰 돈을 훔쳐 간다
-const SPECIALS = [
-  { id: 'mine', kind: 'grid', haz: 'bomb', hazName: '폭탄', hazN: 2, hazRule: '다 날리고 끝', name: '폭탄 돌리기', ico: 'mine', hue: 'plum', vals: [0.3, 0.3, 0.4, 0.5, 0.6, 0.8, 1.2], clear: 1.5, dud: 0.6, dudMax: 0.6, rule: '칸을 긁을 때마다 돈이 쌓인다. <b>폭탄</b>이 나오면 다 날린다. 언제든 멈춰서 받을 수 있다.' },
-  { id: 'apple', kind: 'grid', haz: 'worm', hazName: '벌레', hazN: 3, hazRule: '쌓인 돈 절반', pen: 0.5, name: '사과나무', ico: 'apple', hue: 'green', vals: [0.1, 0.14, 0.18, 0.2, 0.28, 0.35], clear: 1, perfect: 8, dud: 0.6, dudMax: 0.6, rule: '사과를 딸 때마다 돈이 쌓인다. <b>벌레</b>가 나오면 쌓인 돈이 <b>절반</b>이 된다. 벌레를 한 번도 안 만나고 다 따면 <b>8배</b>.' },
-  { id: 'cat', kind: 'grid', haz: 'cat', hazName: '검은 고양이', hazN: 2, hazRule: '쌓인 돈이 0', name: '복고양이', ico: 'cat', hue: 'ink', vals: [0.1, 0.13, 0.2, 0.2, 0.27, 0.33, 0.47], clear: 1, dud: 0.6, dudMax: 0.6, rule: '<b>검은 고양이</b>가 두 마리 숨어 있다. 나오면 쌓인 돈이 <b>0</b>이 되지만 계속 긁을 수 있다. 일찍 찾을수록 좋다.' },
-  { id: 'snake', kind: 'grid', haz: 'snake', hazName: '뱀눈', hazN: 3, hazRule: '두 번째에 다 날리고 끝', name: '뱀눈 주사위', ico: 'snake', hue: 'copper', vals: [0.2, 0.26, 0.33, 0.4, 0.52, 0.65], clear: 1.5, dud: 0.6, dudMax: 0.6, rule: '<b>뱀눈</b>이 셋 숨어 있다. 첫 번째는 경고, <b>두 번째</b>가 나오면 다 날린다. 언제든 멈춰서 받을 수 있다.' },
-  { id: 'thief', kind: 'grid', haz: 'thief', hazName: '도둑', hazN: 3, hazRule: '가장 큰 칸을 훔쳐 감', name: '도둑 잡기', ico: 'thief', hue: 'plum', vals: [0.05, 0.1, 0.15, 0.2, 0.3, 0.75], clear: 1, dud: 0.6, dudMax: 0.6, rule: '<b>도둑</b>이 나오면 지금까지 연 칸 중 <b>가장 큰 돈</b>을 훔쳐 간다. 언제든 멈춰서 받을 수 있다.' },
-  { id: 'pair', kind: 'pair', name: '짝 맞추기', ico: 'pair', hue: 'amber', picks: 4, pairs: [0.5, 0.8, 1.2, 2.2], rule: '아홉 칸에 <b>짝 넷</b>과 꽝 하나. 네 칸만 긁는다. 짝이 맞을 때마다 그 돈을 받는다.' },
-  { id: 'ladder', kind: 'ladder', name: '사다리 타기', ico: 'ladder', hue: 'amber', steps: [[0.67, 0.8], [0.6, 1.8], [0.5, 4], [0.4, 10], [0.34, 24]], rule: '층마다 <b>셋 중 하나</b>를 긁는다. 맞으면 상금이 오르고 다음 층으로, 틀리면 다 날린다. 층마다 멈출 수 있다.' },
+// ── 벌점 무늬 ── 보통 복권의 아홉 칸에 섞여 나온다(작가 2026-11-26 「레퍼런스 게임 느낌 · 꽝일 것 같을 때 치트로 판을 뒤집는」).
+//   칸은 반 넘게 긁혀야 열린다(OPEN_AT). 벌점 무늬도 그때 발동하므로, 살짝 긁어 무늬를 엿보고 멈추면 벌이 없다. 큰 동전일수록 한 번에 많이 벗겨져 조심해야 한다.
+//   fine = 벌금(복권 값의 배수) · warn = 처음 warn번은 경고만 · void = 그 장의 당첨금 몰수 · pct = 가진 돈의 비율(값의 min~max배 사이)
+const OPEN_AT = 0.5;
+const TRAPS = {
+  worm: { name: '벌레', fine: 0.5, rule: '벌금 = 복권 값의 절반' },
+  cat: { name: '검은 고양이', fine: 1, rule: '벌금 = 복권 값' },
+  snake: { name: '뱀눈', fine: 2.5, warn: 1, rule: '하나는 경고, 둘이면 벌금 = 값의 2.5배' },
+  thief: { name: '도둑', pct: 0.04, min: 0.5, max: 3, rule: '가진 돈의 4%를 훔쳐 간다' },
+  bomb: { name: '폭탄', fine: 1, void: true, rule: '이 장의 당첨금을 날리고 벌금 = 복권 값' },
+};
+// 판마다 · 자리마다 놓이는 벌점 무늬 [무늬, 칸 수]. 세 칸 긁기(셋째 자리)에는 없다. 첫 판 첫 복권은 벌점이 없다(긁는 법을 익히는 자리)
+const TRAP_BOARDS = [
+  [null, ['worm', 1], null, ['cat', 1], ['bomb', 1]],
+  [['worm', 1], ['snake', 2], null, ['thief', 1], ['bomb', 1]],
+  [['cat', 1], ['worm', 2], null, ['snake', 2], ['bomb', 2]],
+  [['thief', 1], ['cat', 2], null, ['bomb', 1], ['snake', 3]],
+  [['worm', 2], ['thief', 2], null, ['cat', 2], ['bomb', 2]],
 ];
-const SP_SLOTS = [{ price: 2, need: 3 }, { price: 3, need: 8 }, { price: 5, need: 16 }];   // 자리마다 값(천 원 단위)과 필요한 도장
-const SP_BOARDS = [['apple', 'mine', 'pair'], ['cat', 'snake', 'ladder'], ['thief', 'snake', 'pair'], ['apple', 'mine', 'ladder'], ['cat', 'thief', 'ladder']];   // 복권방 판마다 놓이는 특별 복권 셋
+const TOOL_CAP = 5;   // 도구(딱풀 · 수정테이프 · 핀셋)로 만든 당첨의 상한 = 그 판에서 가장 싼 복권 값의 몇 배
+const START_CHEATS = ['glue', 'magnifier'];   // 새 판을 시작할 때 쥐고 있는 긁기 도구
 // 아깝다 게이지 — 긁는 복권이 꽝일 때마다 한 칸. need칸이 차면 다음 보통 복권은 당첨이면 2배, 꽝이면 값과 체력을 돌려받는다(기본으로 있다. 천장은 스킬 쪽)
 const NEAR = { need: 4 };
 const SC_SHELF = { markup: 1, tools: 3, relics: 1 };   // 복권방 「오늘의 도구」: 긁기 도구 하나를 치트 값의 markup배에 판다(하루 하나)
@@ -253,7 +255,7 @@ const BONUS = { x2: { label: '×2', p: 0.1, text: '당첨금 2배' }, free: { la
 // 긁는 동전 — 산 것 중 가장 좋은 것을 쓴다. r = 긁는 폭
 const COINS = [
   { id: 'c10', name: '10원 동전', price: 0, r: 9, desc: '굴러다니던 동전' },
-  { id: 'c100', name: '100원 동전', price: 3000, r: 12, refund: 0.1, peek: 1, desc: '넓게 긁힌다 · 꽝이면 10% 환불 · 특별 복권에서 한 장에 한 번 「톡톡」' },
+  { id: 'c100', name: '100원 동전', price: 3000, r: 12, refund: 0.1, peek: 1, desc: '넓게 긁힌다 · 꽝이면 10% 환불 · 한 장에 한 번 「톡톡」(안 긁은 칸 엿보기)' },
   { id: 'c500', name: '500원 동전', price: 12000, r: 15, refund: 0.2, peek: 1, desc: '더 넓게 긁힌다 · 꽝이면 20% 환불 · 「톡톡」 한 번' },
   { id: 'yeop', name: '행운의 엽전', price: 40000, r: 15, refund: 0.2, luck: 0.1, peek: 2, desc: '꽝이면 20% 환불 · 긁는 복권 당첨 확률 +10% · 「톡톡」 두 번' },
   { id: 'gold', name: '황금 동전', price: 150000, r: 18, refund: 0.2, luck: 0.1, gold: 2, peek: 3, desc: '위 효과 전부 · 황금 복권이 2배 자주 나온다 · 「톡톡」 세 번' },
@@ -272,16 +274,14 @@ const MISSIONS = [
   { id: 'kinds3', text: '서로 다른 가게 3곳에서 놀기', need: 3, on: 'kinds', week: 2 },
   { id: 'maxbet', text: '가게 한도를 꽉 채워 걸기', need: 1, on: 'maxbet', week: 6 },
   // 즉석 복권 편(1장)의 과제들
-  { id: 'sp1', text: '특별 복권 한 장 긁기', need: 1, on: 'special' },
-  { id: 'sp3', text: '특별 복권 3장 긁기', need: 3, on: 'special', week: 2 },
-  { id: 'spcash', text: '특별 복권에서 돈을 받아 내기', need: 1, on: 'spcash' },
-  { id: 'mine4', text: '벌점 무늬 복권에서 4칸 넘게 긁고 받기', need: 1, on: 'mine4', week: 2 },
-  { id: 'pair2', text: '짝 맞추기에서 짝 둘 맞추기', need: 1, on: 'pair2', week: 2 },
-  { id: 'ladder3', text: '사다리 타기 3층 넘기', need: 1, on: 'ladder3', week: 3 },
+  { id: 'tool1', text: '긁는 중에 도구 하나 쓰기', need: 1, on: 'livecheat' },
+  { id: 'clean', text: '벌점 무늬가 있는 복권을 벌점 없이 끝내기', need: 1, on: 'clean' },
+  { id: 'clean3', text: '벌점 무늬 복권 3장을 벌점 없이 끝내기', need: 3, on: 'clean', week: 2 },
+  { id: 'flip', text: '도구로 꽝을 당첨으로 뒤집기', need: 1, on: 'flip', week: 2 },
   { id: 'near', text: '아깝다 게이지 터뜨리기', need: 1, on: 'near' },
 ];
 // 1주차의 과제는 정해져 있다(요일 0 = 월): 복이가 하루에 하나씩 복권방의 것들을 알려 준다
-const WEEK1_MISSIONS = ['scr3', 'sp1', 'work', 'spcash', 'lotto', 'near', 'win2'];
+const WEEK1_MISSIONS = ['scr3', 'clean', 'work', 'tool1', 'lotto', 'near', 'win2'];
 // 문방구 뽑기판 — 주마다 새 판. cells칸에 상품이 정해진 수만큼 숨어 있고, 남은 상품이 다 보인다. 한 칸 값 = 1,000 × K
 // ── 뽑기방 ── 문방구 뽑기판이 옮겨 온 가게(개방 주차는 flow.js unlock.punch). 쿠지판 · 카드 · 피규어. 정보(남은 상품 · 시세 · 소문)를 보고 고르는 곳이다
 // 쿠지판: 한 주에 판 여럿이 걸리고, 판마다 남은 상품이 다 보인다. 하루 daily칸(판을 가리지 않고, 체력 안 듦).
@@ -903,8 +903,8 @@ const SKILLS = [
   { id: 'purse', branch: 'tail', name: '쌈짓돈', cost: [3, 5, 8, 12, 18], desc: '시작 돈 <b>+3천 원</b>(단계마다)' },
   { id: 'found', branch: 'tail', need: ['purse'], name: '주워 온 물건', cost: [10, 25], desc: '일반 유물 <b>하나</b>를 들고 시작. 2단계는 <b>셋 중 고르기</b>' },
   { id: 'backdoor', branch: 'tail', need: ['found'], name: '암시장 뒷문', cost: [20], desc: '암시장이 <b>1주차부터</b> 열린다' },
-  { id: 'cvspal', branch: 'tail', need: ['purse'], name: '편의점 단골', cost: [3], desc: '편의점 물건을 <b>첫날부터</b> 받고 살 수 있다(없으면 알바 5번 뒤)' },
-  { id: 'delivery', branch: 'tail', need: ['cvspal'], name: '배달 앱', cost: [6], desc: '먹거리를 <b>어디서든</b> 시킬 수 있다(없으면 장날에만 먹는다)' },
+  { id: 'cvspal', branch: 'tail', need: ['purse'], name: '편의점 단골', cost: [3], desc: '편의점에서 <b>첫날부터</b> 받고 산다(없으면 알바 5번 뒤)' },
+  { id: 'delivery', branch: 'tail', need: ['cvspal'], name: '배달 앱', cost: [6], desc: '먹거리를 <b>어디서든</b> 시킨다(없으면 장날에만)' },
   { id: 'haggle', branch: 'tail', need: ['cvspal'], name: '야옹 흥정', cost: [10], desc: '암시장 값 <b>−10%</b>' },
   { id: 'butler', branch: 'tail', need: ['haggle'], name: '집사 길들이기', cost: [22], desc: '유물 칸 <b>+1</b>' },
   { id: 'beginner', branch: 'paw', name: '초심자의 행운', cost: [2, 4, 6], desc: '<b>첫 주</b> 복이의 응원이 세진다: 당첨 확률 +8%(단계마다, 기본 +10%에 더해)' },
