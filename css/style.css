@@ -1008,3 +1008,19 @@ button.sc-shelf.go { width: 100%; display: flex; justify-content: space-between;
 .ticket .cell.ball::before { content: ''; width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--ink); background: radial-gradient(circle at 35% 30%, #fff 0 18%, #e8e4d8 19% 100%); }
 .ticket .cell.ball.dark::before { background: radial-gradient(circle at 35% 30%, #6b6f8a 0 14%, #262b44 15% 100%); }
 .ticket .cell.ball.peeked::after { top: 2px; }
+
+/* ── 로또 공: 칸마다 색 공, 공 안에 숫자 · 금액 ── */
+.ticket .cell.ball::before, .ticket .cell.ball.dark::before { content: none; }
+.lb { width: 36px; height: 36px; border-radius: 50%; border: 2px solid var(--ink); box-sizing: border-box; display: flex; align-items: center; justify-content: center; flex: none; position: relative; background: var(--mist); }
+.lb::after { content: ''; position: absolute; left: 6px; top: 4px; width: 9px; height: 6px; border-radius: 50%; background: rgba(255, 255, 255, .7); }
+.lb b { font: bold 11px/12px G11; color: var(--ink); background: var(--white); border-radius: 8px; padding: 1px 3px; white-space: nowrap; position: relative; z-index: 1; }
+.lb.big b { font: 22px/22px G11; background: none; padding: 0; color: var(--ink); text-shadow: 1px 0 var(--white), -1px 0 var(--white), 0 1px var(--white), 0 -1px var(--white); }
+.lb.c-yel { background: #f7c531; } .lb.c-blu { background: #4fa4e8; } .lb.c-red { background: #e8524f; } .lb.c-grn { background: #5cc15a; } .lb.c-gry { background: #b8bfcc; } .lb.c-gold { background: #ffe08a; }
+.lb.c-dark { background: #262b44; } .lb.c-dark b { color: var(--white); text-shadow: none; }
+.lb.mini { display: inline-flex; width: 20px; height: 20px; vertical-align: middle; border-width: 1px; } .lb.mini::after { display: none; } .lb.mini b { font: bold 11px/11px G11 !important; background: none; padding: 0; margin: 0 !important; color: var(--ink) !important; }
+.ticket .cell .c-amt { font: bold 9px/10px G9; color: var(--steel); } .ticket .cell .c-amt.on { color: var(--red-dk); font: bold 11px/12px G11; }
+.ticket .cell.rest { opacity: .5; }
+.lb.big b { font: 22px/22px G11; color: var(--white); text-shadow: 1px 0 var(--ink), -1px 0 var(--ink), 0 1px var(--ink), 0 -1px var(--ink), 1px 1px var(--ink), -1px -1px var(--ink), 1px -1px var(--ink), -1px 1px var(--ink); letter-spacing: -1px; }
+.lb.c-dark b { text-shadow: none; }
+.lb b { position: static; z-index: auto; } .lb.big { width: 40px; height: 40px; } .lb::after { left: 7px; top: 3px; width: 8px; height: 4px; }
+.lb b:empty { display: none; }

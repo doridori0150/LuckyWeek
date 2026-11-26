@@ -43,26 +43,37 @@ function scratchBoard(mount, t, res, onDone) {
   const symOf = (a) => { const m = scratchMults(t).map((x) => x * t.base), i = m.indexOf(a); return i < 0 ? null : SYM[Math.max(0, SYM.length - m.length + i)] || SYM[0]; };   // 금액마다 무늬 하나
   const isBonus = (a) => typeof a === 'string' && a !== 'J' && a !== 'T';
   const pad = (n) => String(n).padStart(2, '0');
+  const open = Array(9).fill(false);
   const dark = new Set(res.dark || []);   // 검은 공이 든 칸
-  const cells = vals.map((_, k) => h('div', { class: 'cell ball' + (dark.has(k) ? ' dark' : '') }));
-  // 칸 속은 열렸을 때(공이 깨졌을 때)만 그린다. full = 끝난 뒤(행운 번호 복권의 금액까지 다 보인다)
+  const cells = vals.map((_, k) => h('div', { class: 'cell' }));
+  // 칸마다 로또 공이 들어 있다(작가 2026-11-26 「로또 공처럼, 공 안에 숫자」). 공은 은박 밑에 처음부터 그려져 있어 긁는 만큼 보이고, 열려도 공 그대로다.
+  //   행운 번호: 공 색 = 번호대(1~10 노랑 · 11~20 파랑 · 21~30 빨강). 금액은 번호가 맞았을 때 나온다.
+  //   금액 복권: 공 색 = 금액대(이웃한 두 금액이 같은 색 — 색만 보고는 같은 금액인지 모른다).
+  //   검은 공 = 열기 전에는 속을 모른다(벌점 무늬이거나 보통 공). 세 칸 긁기는 열어야 정해지므로 회색 공.
+  const TONES = ['yel', 'blu', 'red', 'grn'], ballOf = (cls, txt, big) => h('div', { class: 'lb c-' + cls + (big ? ' big' : '') }, h('b', null, txt));
+  const toneOf = (a) => { const m = scratchMults(t).map((x) => x * t.base), i = Math.max(0, m.indexOf(a)); return TONES[Math.min(TONES.length - 1, Math.floor(i * TONES.length / Math.max(1, m.length)))]; };
   function paint(k, full) {
-    const a = vals[k], el = cells[k]; el.innerHTML = ''; el.classList.remove('ball'); el.classList.toggle('jack', a === 'J'); el.classList.toggle('bonus', isBonus(a)); el.classList.toggle('trap', a === 'T');
+    const a = vals[k], el = cells[k], shown = open[k] || full; el.innerHTML = ''; el.classList.toggle('jack', a === 'J' && shown); el.classList.toggle('bonus', isBonus(a) && shown); el.classList.toggle('trap', a === 'T' && shown);
+    if (!shown && (dark.has(k) || a == null)) { el.append(ballOf(dark.has(k) ? 'dark' : 'gry', '?', true)); return; }
     if (a == null) return;
     if (a === 'T') { const i = ico('scratch-sym', res.trap === 'cat' ? 'blackcat' : res.trap, 1); i._ph = trap.name; el.append(i, h('span', { class: 'c-trap' }, trap.name)); }
-    else if (typeof a === 'number') { const sy = symOf(a); if (kind === 'lucky') el.append(h('b', { class: 'c-num' }, pad(res.nums[k])), h('span', { class: 'c-amt' }, full || res.nums[k] === res.lucky ? wonS(a) : '?')); else el.append(sy ? ico('scratch-sym', sy, 0.5) : null, h('span', { class: 'c-val' }, wonS(a))); }
-    else el.textContent = a === 'J' ? '잭팟' : BONUS[a].label;
+    else if (typeof a === 'number') {
+      if (kind === 'lucky') { const n = res.nums[k], hit = n === res.lucky; el.append(ballOf(n <= 10 ? 'yel' : n <= 20 ? 'blu' : 'red', pad(n), true)); if (shown) el.append(h('span', { class: 'c-amt' + (hit ? ' on' : '') }, full || hit ? wonS(a) : '?')); }
+      else { const sy = symOf(a); el.append(ballOf(toneOf(a), shown ? wonS(a) : '')); if (shown && sy) el.append(ico('scratch-sym', sy, 0.5)); }   // 금액은 열려야 공에 찍힌다(안 열면 공 색만: 같은 색이어도 금액은 다를 수 있다)
+    }
+    else el.append(ballOf('gold', shown ? (a === 'J' ? '잭팟' : BONUS[a].label) : ''));
   }
   const cv = h('canvas', { width: W, height: H, class: 'foil' });
   const banner = h('div', { class: 'tk-banner' });
-  const rule = h('div', { class: 'tk-rule' }, kind === 'lucky' ? ['행운 번호 ', h('b', null, pad(res.lucky))] : kind === 'match' ? null : TICKET_KINDS[kind][0]);
+  const rule = h('div', { class: 'tk-rule' }, kind === 'lucky' ? ['행운 번호 ', h('i', { class: 'lb mini c-' + (res.lucky <= 10 ? 'yel' : res.lucky <= 20 ? 'blu' : 'red') }, h('b', null, pad(res.lucky)))] : kind === 'match' ? null : TICKET_KINDS[kind][0]);
   const tk = h('div', { class: 'ticket hue-' + t.hue + (res.gold ? ' gold' : '') }, h('div', { class: 'tk-head' }, (res.gold ? '황금 ' : '') + t.name), rule, h('div', { class: 'grid', style: { width: W + 'px', height: H + 'px' } }, cells, cv), banner);
   const info = h('div', { class: 'lv-info' }), foot = h('div', { class: 'row center wrap' });
   mount.append(tk, info, foot);
   const c = cv.getContext('2d');
   const foil = (x, y, w, hh) => { c.globalCompositeOperation = 'source-over'; c.fillStyle = '#8b9bb4'; c.fillRect(x, y, w, hh); for (let yy = y; yy < y + hh; yy += 4) for (let xx = x + ((yy / 4) % 2) * 4; xx < x + w; xx += 8) { c.fillStyle = '#c0cbdc'; c.fillRect(xx, yy, 4, 4); } c.fillStyle = '#5a6988'; for (let i = 1; i < 3; i++) { c.fillRect(i * CW - 1, 0, 2, H); c.fillRect(0, i * CH - 1, W, 2); } c.globalCompositeOperation = 'destination-out'; };
   foil(0, 0, W, H);
-  const BS = 4, cols = W / BS, rows = H / BS, done = new Uint8Array(cols * rows), open = Array(9).fill(false), peeked = {};
+  const BS = 4, cols = W / BS, rows = H / BS, done = new Uint8Array(cols * rows), peeked = {};
+  cells.forEach((_, k) => paint(k));
   let finished = false, down = false, pick = null, peeks = p3 ? 0 : spPeeks(), waiting = false;
   const openIdx = () => [0, 1, 2, 3, 4, 5, 6, 7, 8].filter((i) => open[i]);
   const B = () => ({ cells: vals, open: openIdx(), peeked });
@@ -93,7 +104,7 @@ function scratchBoard(mount, t, res, onDone) {
   }
   function draw() {
     if (finished) return;
-    info.innerHTML = pick ? `<b>${cheatDef(pick).name}</b>: 칸을 누른다` : pick === 0 ? '<b>톡톡</b>: 엿볼 칸을 누른다' : waiting ? '다 긁었다. <b>꽝</b>이다 — 아래 도구로 뒤집을 수 있다.' : dark.size ? (darkLeft().length ? `<b>검은 공</b> ${darkLeft().length}개 가운데 <b class="minus">${trap.name}</b> ${trapLeft()} · 당첨은 <b>연 칸</b>으로만 친다` : '검은 공을 다 열었다') : '살짝 긁으면 공만 보인다. 반 넘게 긁어야 열린다.';
+    info.innerHTML = pick ? `<b>${cheatDef(pick).name}</b>: 칸을 누른다` : pick === 0 ? '<b>톡톡</b>: 엿볼 칸을 누른다' : waiting ? '다 긁었다. <b>꽝</b>이다 — 아래 도구로 뒤집을 수 있다.' : dark.size ? (darkLeft().length ? `<b>검은 공</b> ${darkLeft().length}개 가운데 <b class="minus">${trap.name}</b> ${trapLeft()} · 당첨은 <b>연 칸</b>으로만 친다` : '검은 공을 다 열었다') : kind === 'lucky' ? '공 색은 번호대다(노랑 1~10 · 파랑 11~20 · 빨강 21~30). 금액은 번호가 맞아야 나온다.' : p3 ? '세 칸만 연다.' : '같은 색 공이어도 금액은 다를 수 있다. 반 넘게 긁어야 열린다.';
     foot.innerHTML = '';
     if (pick != null) { foot.append(btn('그만둔다', '', () => { pick = null; draw(); })); return; }
     if (peeks > 0 && !waiting) { const b = btn(`톡톡 · ${peeks}번`, '', () => { pick = 0; draw(); }); b._tip = '<div class="tt-name">톡톡</div><div class="tt-desc">동전으로 두드려, 안 긁은 칸이 무엇인지 미리 본다. 좋은 동전일수록 여러 번.</div>'; foot.append(b); }
@@ -137,7 +148,7 @@ function scratchBoard(mount, t, res, onDone) {
     }
   }
   // 도구로 바뀐 칸: 다시 그리고, 닫힌 칸이면 은박을 새로 덮는다
-  function refresh(k) { if (open[k]) paint(k); if (!open[k]) { const x0 = (k % 3) * CW, y0 = Math.floor(k / 3) * CH; foil(x0, y0, CW, CH); for (let yy = 0; yy < CH / BS; yy++) for (let xx = 0; xx < CW / BS; xx++) done[(y0 / BS + yy) * cols + x0 / BS + xx] = 0; } else { cells[k].classList.add('fixed'); } }
+  function refresh(k) { paint(k); if (!open[k]) { const x0 = (k % 3) * CW, y0 = Math.floor(k / 3) * CH; foil(x0, y0, CW, CH); for (let yy = 0; yy < CH / BS; yy++) for (let xx = 0; xx < CW / BS; xx++) done[(y0 / BS + yy) * cols + x0 / BS + xx] = 0; } else { cells[k].classList.add('fixed'); } }
   function useTool(id, k) {
     const before = res.payout, r = scTool(res, id, B(), k);
     if (r.no) { SFX.deny(); toast(r.no); return false; }
