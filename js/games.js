@@ -109,6 +109,7 @@ function scratchBoard(mount, t, res, onDone) {
     if (pick != null) { foot.append(btn('그만둔다', '', () => { pick = null; draw(); })); return; }
     if (peeks > 0 && !waiting) { const b = btn(`톡톡 · ${peeks}번`, '', () => { pick = 0; draw(); }); b._tip = '<div class="tt-name">톡톡</div><div class="tt-desc">동전으로 두드려, 안 긁은 칸이 무엇인지 미리 본다. 좋은 동전일수록 여러 번.</div>'; foot.append(b); }
     if (waiting) foot.append(btn('이대로 끝낸다', 'main', () => finish()));
+    else if (!p3 && leftAll() > 0 && !res.jackpotHit && scPrize(res, vals, openIdx()) > 0 && scPrize(res, vals, openIdx()) >= (typeof res.prize === 'number' ? res.prize : 0)) foot.append(btn('당첨! 여기서 받는다', 'main', () => finish()));   // 당첨이 섰으면 나머지는 안 긁어도 된다
     else if (!p3 && leftWhite() === 0 && leftAll() > 0) { const b = btn('여기까지 긁는다', '', () => finish()); b._tip = '<div class="tt-desc">남은 검은 공은 열지 않고 끝낸다. 그 안에 당첨 칸이 있었다면 못 받는다.</div>'; foot.append(b); }
   }
   function peekTag(k) { const v = vals[k]; peeked[k] = true; cells[k].dataset.peek = v === 'T' ? trap.name : v === 'J' ? '잭팟' : typeof v === 'number' ? (kind === 'lucky' ? pad(res.nums[k]) + ' · ' : '') + wonS(v) : BONUS[v].label; cells[k].classList.add('peeked', v === 'T' ? 'bad' : 'safe'); }
