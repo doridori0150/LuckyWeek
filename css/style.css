@@ -1038,3 +1038,24 @@ button.sc-shelf.go { width: 100%; display: flex; justify-content: space-between;
 .symcard > i { width: 15px; height: 15px; overflow: hidden; display: flex; align-items: center; justify-content: center; background: var(--mist); border: 1px solid var(--tan); box-sizing: border-box; font: normal 11px/11px G11; color: var(--steel); }
 .symcard > i .ico { filter: grayscale(1) opacity(.45); } .symcard > i.on { background: var(--yellow); border-color: var(--ink); color: var(--ink); } .symcard > i.on .ico { filter: none; }
 .bagbox { display: flex; flex-wrap: wrap; gap: 1px; justify-content: center; } .bagbox .lb.mini { width: 17px; height: 17px; } .bagbox .lb.mini b { font: bold 9px/9px G9 !important; }
+
+/* ── 리뷰 1라운드 ── */
+.tk-banner.win, .tk-banner.lose, .hue-amber .tk-banner.win, .hue-amber .tk-banner.lose { background: var(--ink); padding: 0 8px; text-shadow: none; align-self: center; white-space: nowrap; }
+.tk-banner.win, .hue-amber .tk-banner.win { color: var(--yellow); } .tk-banner.lose, .hue-amber .tk-banner.lose { color: var(--white); }
+.sc-pip { width: 16px; height: 16px; display: flex; align-items: center; justify-content: center; font: normal 9px/9px sans-serif; color: var(--ink); }
+.sc-hint { width: auto; min-width: 18px; height: 12px; padding: 0 1px; white-space: nowrap; font: normal bold 9px/12px G9, sans-serif; }
+.sc-ov { overflow: visible; }
+.ticket .cell.starred::after { content: '★'; position: absolute; left: 2px; top: 1px; font: normal 9px/9px G9, sans-serif; color: var(--orange); }
+.symcard { grid-template-columns: repeat(3, 26px); gap: 2px; padding: 2px 0; } .symcard > i { width: 26px; height: 26px; font: normal 14px/14px G14, sans-serif; }
+.symcard > i.last { outline: 2px solid var(--red-dk); outline-offset: -2px; }
+.card-pay { font: 9px/11px G9; text-align: center; color: var(--slate); }
+.pity-line { white-space: nowrap; } .tk-kind, .con-good, .s-right .hint { word-break: keep-all; }
+
+/* ── 리뷰 2라운드 ── */
+.symcard { grid-template-columns: repeat(3, 22px); gap: 1px; padding: 1px 0; } .symcard > i { width: 22px; height: 22px; }
+.symcard > i.on { box-shadow: inset 0 0 0 2px var(--red-dk); }
+.ticket .cell.starred::after { font: normal 14px/14px G14, sans-serif; left: 1px; top: 0; text-shadow: 1px 0 var(--ink), -1px 0 var(--ink), 0 1px var(--ink), 0 -1px var(--ink); color: var(--yellow); }
+.sc-hint { height: 14px; min-width: 22px; font: normal bold 11px/14px G11, sans-serif; }
+.bag-peek { font: 9px/11px G9; color: var(--ink); background: var(--mist); padding: 1px 3px; text-align: center; }
+.lv-info .notes { justify-content: center; }
+.post-btn { padding-left: 5px; padding-right: 5px; }

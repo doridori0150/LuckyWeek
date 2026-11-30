@@ -194,7 +194,7 @@ function hud() {
   for (let i = 0; i < cheatSlots(); i++) {
     const id = G.cheats[i];
     const s = h('div', { class: 'slot cheat' + (id ? '' : ' empty') + (id && cheatDef(id).sp ? ' sp' : '') + (id && cheatDef(id).use === 'live' ? ' live' : ''), tip: id ? cheatTip(id) : null }, id && cheatIco(id));
-    if (id) s.onclick = () => { if (typeof LIVE !== 'undefined' && LIVE) { if (cheatsBlocked()) { SFX.deny(); toast('단속 중에는 못 쓴다'); } else LIVE.use(id); } else if (!BUSY) { SFX.click(); cheatPopup(i); } };
+    if (id) s.onclick = () => { if (typeof LIVE !== 'undefined' && LIVE) { if (cheatsBlocked()) { SFX.deny(); toast('단속 중에는 못 쓴다'); } else if (LIVE.use(id) === false && !BUSY) { SFX.click(); cheatPopup(i); } } else if (!BUSY) { SFX.click(); cheatPopup(i); } };   // LIVE.use가 false면 그 판이 받지 않는 도구다: 평소처럼 설명 창
     cheats.append(s);
   }
   const buffs = h('div', { class: 'buffs' });
