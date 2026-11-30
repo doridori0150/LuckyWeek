@@ -1024,3 +1024,17 @@ button.sc-shelf.go { width: 100%; display: flex; justify-content: space-between;
 .lb.c-dark b { text-shadow: none; }
 .lb b { position: static; z-index: auto; } .lb.big { width: 40px; height: 40px; } .lb::after { left: 7px; top: 3px; width: 8px; height: 4px; }
 .lb b:empty { display: none; }
+
+/* ── 별난 복권: 은박 위 덧판 · 수첩 · 주머니 ── */
+.sc-ov { position: absolute; left: 0; top: 0; width: 216px; height: 132px; pointer-events: none; z-index: 3; }
+.sc-pip { position: absolute; width: 9px; height: 9px; border-radius: 50%; border: 1px solid var(--ink); box-sizing: border-box; background: var(--mist); }
+.sc-pip.c-yel { background: #f7c531; } .sc-pip.c-blu { background: #4fa4e8; } .sc-pip.c-red { background: #e8524f; } .sc-pip.c-grn { background: #5cc15a; } .sc-pip.c-gold { background: #ffe08a; }
+.sc-star { position: absolute; font: normal 11px/11px G11; color: var(--yellow); text-shadow: 1px 0 var(--ink), -1px 0 var(--ink), 0 1px var(--ink), 0 -1px var(--ink); }
+.sc-hint { position: absolute; width: 12px; height: 12px; background: var(--ink); color: var(--yellow); font: normal bold 9px/12px G9; text-align: center; }
+.ticket .cell.mate { outline: 2px solid var(--orange); outline-offset: -3px; }
+.layer-out { position: absolute; left: 0; top: 0; width: 216px; height: 132px; display: flex; align-items: center; justify-content: center; font: 28px/28px G14; z-index: 4; background: rgba(24, 20, 37, .72); color: var(--white); pointer-events: none; }
+.layer-out.up { color: var(--yellow); } .layer-out.down { color: #ff8a8a; }
+.symcard { display: grid; grid-template-columns: repeat(3, 15px); gap: 1px; justify-content: center; }
+.symcard > i { width: 15px; height: 15px; overflow: hidden; display: flex; align-items: center; justify-content: center; background: var(--mist); border: 1px solid var(--tan); box-sizing: border-box; font: normal 11px/11px G11; color: var(--steel); }
+.symcard > i .ico { filter: grayscale(1) opacity(.45); } .symcard > i.on { background: var(--yellow); border-color: var(--ink); color: var(--ink); } .symcard > i.on .ico { filter: none; }
+.bagbox { display: flex; flex-wrap: wrap; gap: 1px; justify-content: center; } .bagbox .lb.mini { width: 17px; height: 17px; } .bagbox .lb.mini b { font: bold 9px/9px G9 !important; }

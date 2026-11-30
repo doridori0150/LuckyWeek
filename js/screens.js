@@ -829,7 +829,7 @@ function collection(tab) {
       h('div', { class: 'lbl' }, `치트 ${cs}/${CHEATS.length}`), h('div', { class: 'coll-grid' }, CHEATS.map((c) => cell(META.seenCheats[c.id], () => cheatIco(c.id, 0.75), cheatTip(c.id))))];
   } else if (tab === 'tix') {
     const n = BOARDS.reduce((a, b, bi) => a + b.tickets.filter((_, i) => META.tix[`b${bi + 1}_${i}`]).length, 0);
-    body = [h('div', { class: 'lbl' }, `긁어 본 복권 ${n}/${BOARDS.length * TICKET_SLOTS.length}`), BOARDS.map((b, bi) => h('div', { class: 'coll-row' }, h('b', null, b.name), h('div', { class: 'coll-grid' }, b.tickets.map((t, i) => { const x = META.tix[`b${bi + 1}_${i}`]; return cell(x, () => ico(b.b, t[1], 0.75), x ? tipOf(t[0], `긁은 장수 ${x.n.toLocaleString('ko-KR')}장<br>최고 당첨 ${won(x.best)}`) : ''); }))))];
+    body = [h('div', { class: 'lbl' }, `긁어 본 복권 ${n}/${BOARDS.length * TWIST_FROM}`), BOARDS.map((b, bi) => h('div', { class: 'coll-row' }, h('b', null, b.name), h('div', { class: 'coll-grid' }, b.tickets.map((t, i) => { const x = META.tix[`b${bi + 1}_${i}`]; return cell(x, () => ico(b.b, t[1], 0.75), x ? tipOf(t[0], `긁은 장수 ${x.n.toLocaleString('ko-KR')}장<br>최고 당첨 ${won(x.best)}`) : ''); }))))];
   } else if (tab === 'life') {
     const own = (id) => META.items[id];
     const grp = (label, list, icon) => [h('div', { class: 'lbl' }, `${label} ${list.filter((x) => own(x.id)).length}/${list.length}`), h('div', { class: 'coll-grid' }, list.map((x) => cell(own(x.id), () => icon(x), tipOf(x.name, x.desc))))];
