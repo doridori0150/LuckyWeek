@@ -61,9 +61,9 @@ const RELICS = [
   { id: 'receipt', b: 'relic-b', name: '영수증 뭉치', rar: 'c', tag: 's', desc: '꽝인 긁는 복권 값의 <b>40%</b>를 돌려받는다.' },
   { id: 'goldfoil', b: 'relic-b', name: '금박 스티커', rar: 'r', tag: 's', desc: '긁는 복권이 당첨되면 <b>30%</b> 확률로 한 등급 위 당첨금.' },
   { id: 'scratcher', b: 'relic-b', name: '황금 긁개', rar: 'l', tag: 's', desc: '긁는 복권 당첨금 <b>2배</b>.' },
-  { id: 'bombsquad', b: 'relic-sc', name: '폭탄 처리반', rar: 'c', tag: 's', desc: '벌점 무늬의 벌금과 날리는 당첨금이 <b>절반</b>.' },
+  { id: 'bombsquad', b: 'relic-sc', name: '폭탄 처리반', rar: 'c', tag: 's', desc: '긁는 복권이 꽝이면 값의 <b>10%</b>를 돌려받는다(다른 환불과 따로).' },
   { id: 'twins', b: 'relic-sc', name: '쌍둥이 방울', rar: 'c', tag: 's', desc: '도구로 만든 당첨의 상한이 <b>두 배</b>로 는다.' },
-  { id: 'climber', b: 'relic-sc', name: '등산 갈고리', rar: 'c', tag: 's', desc: '복권 한 장에서 <b>처음</b> 드러난 벌점 무늬는 그냥 지나간다.' },
+  { id: 'climber', b: 'relic-sc', name: '등산 갈고리', rar: 'c', tag: 's', desc: '도구로 <b>꽝을 뒤집으면</b> 그 당첨금이 <b>1.5배</b>.' },
   { id: 'thumb', b: 'relic-sc', name: '은박 엄지', rar: 'c', tag: 's', desc: '복권방 매대의 긁기 도구 값 <b>−25%</b>.' },
   { id: 'collector2', b: 'relic-sc', name: '꽝 다발', rar: 'r', tag: 's', desc: '아깝다 게이지가 <b>한 칸 적게</b> 차도 터진다.' },
   { id: 'luckypen', b: 'relic-sc', name: '행운의 펜', rar: 'r', tag: 's', desc: '긁는 중에 도구로 꽝을 당첨으로 <b>뒤집으면</b> 암표 +1.' },
@@ -156,9 +156,7 @@ const CHEATS = [
   // 긁기 도구: use 'live' = 복권을 긁는 도중에 아래 치트 칸에서 눌러 쓴다
   { id: 'glue', sc: true, name: '딱풀', price: 3000, use: 'live', pick: 'open', desc: '긁는 중: 열린 칸 하나를, 열린 칸에 <b>둘 있는 금액</b>(가장 큰 것)으로 바꾼다. 꽝이 당첨이 된다.<br>도구로 만든 당첨은 가장 싼 복권 값의 <b>5배</b>까지.' },
   { id: 'tape', sc: true, name: '수정테이프', price: 1500, use: 'live', pick: 'open', desc: '긁는 중: 열린 칸 하나를 덮고 <b>다시 뽑는다</b>. 무엇이 나올지는 모른다.<br>도구로 만든 당첨은 가장 싼 복권 값의 <b>5배</b>까지.' },
-  { id: 'magnifier', sc: true, name: '돋보기', price: 1500, use: 'live', desc: '긁는 중: 안 연 칸 <b>셋</b>의 속을 미리 본다. <b>검은 공</b>부터 본다.' },
-  { id: 'eraser', sc: true, name: '지우개', price: 1500, use: 'live', desc: '긁는 중: 방금 드러난 <b>벌점 무늬</b>를 지운다. 벌금과 날린 당첨금을 돌려받는다.' },
-  { id: 'tweezers', sc: true, name: '핀셋', price: 1500, use: 'live', desc: '긁는 중: 검은 공 속의 <b>벌점 무늬 하나</b>를 뽑아낸다. 그 자리는 금액 칸이 된다(어느 공인지는 알려 주지 않는다).' },
+  { id: 'magnifier', sc: true, name: '돋보기', price: 1500, use: 'live', desc: '긁는 중: 이 장이 <b>당첨인지 꽝인지</b> 미리 알려 준다.' },
   { id: 'sticker', sc: true, name: '금딱지', price: 2000, use: 'live', desc: '긁는 중: 이 장의 당첨금 <b>+30%</b>. 당첨인 걸 보고 붙여도 된다.' },
   { id: 'insure', sc: true, name: '보험 쪽지', price: 1500, use: 'live', desc: '긁는 중: <b>다섯 칸을 열기 전에</b> 쓰면, 이 장이 꽝일 때 값을 돌려받는다.' },
   { id: 'marker', sc: true, name: '매직펜', price: 2500, use: 'arm', desc: '다음 긁는 복권이 당첨이면 <b>한 등급 위</b> 당첨금.' },
@@ -222,15 +220,15 @@ const BOARDS = [
 ];
 // ── 벌점 무늬 ── 보통 복권의 아홉 칸에 섞여 나온다(작가 2026-11-26 「레퍼런스 게임 느낌 · 꽝일 것 같을 때 치트로 판을 뒤집는」).
 //   칸마다 공이 들어 있다(작가 2026-11-26 「이 정도 긁으면 다 알아 버린다 · 숫자를 공 같은 것에 넣어서 훼이크」). 살짝 긁으면 공의 색만 보이고, 칸이 반 넘게 긁혀야(OPEN_AT) 공이 깨져 속이 나온다.
-//   흰 공 = 금액 칸, 검은 공 = 벌점 무늬이거나 금액 칸(당첨 칸일 수도 있다). 당첨은 열린 칸으로만 친다 — 검은 공을 열지 말지가 판단이다.
+//   벌점 무늬는 보통 색 공 속에 숨는다(겉으로는 구분되지 않는다). 당첨은 열린 칸으로만 친다 — 당첨이 서면 멈출지 더 열지가 판단이다.
 //   fine = 벌금(복권 값의 배수) · warn = 처음 warn번은 경고만 · pct = 가진 돈의 비율(값의 min~max배 사이). (void = 그 장의 당첨금 몰수: 규칙은 남아 있지만 지금은 쓰지 않는다)
-const OPEN_AT = 0.5;
+const OPEN_AT = 0.22;   // 칸의 이만큼이 긁히면 열린다(동전으로 한 번 쓱 지나가면 열린다)
 const TRAPS = {
-  worm: { name: '벌레', fine: 0.3, rule: '벌금 = 복권 값의 30%' },
-  cat: { name: '검은 고양이', fine: 0.35, rule: '벌금 = 복권 값의 35%' },
+  worm: { name: '벌레', fine: 0.2, rule: '벌금 = 복권 값의 20%' },
+  cat: { name: '검은 고양이', fine: 0.25, rule: '벌금 = 복권 값의 25%' },
   snake: { name: '뱀눈', fine: 1.5, warn: 1, rule: '하나는 경고, 둘이면 벌금 = 값의 1.5배' },
   thief: { name: '도둑', pct: 0.03, min: 0.3, max: 2, rule: '가진 돈의 3%를 훔쳐 간다' },
-  bomb: { name: '폭탄', fine: 0.4, rule: '벌금 = 복권 값의 40%' },
+  bomb: { name: '폭탄', fine: 0.3, rule: '벌금 = 복권 값의 30%' },
 };
 // 판마다 · 자리마다 놓이는 벌점 무늬 [무늬, 칸 수]. 세 칸 긁기(셋째 자리)에는 없다. 첫 판 첫 복권은 벌점이 없다(긁는 법을 익히는 자리)
 const TRAP_BOARDS = [
@@ -254,14 +252,14 @@ const JACKPOT = { base: 5000, feed: 0.1, chance: 0.003, max: 0.05, tease: 0.1 };
 // 황금 복권 — 가끔 다음 복권이 금테로 나온다(어느 등급에 쓸지는 고를 수 있다). 당첨금 3배
 const GOLD = { chance: 0.05, mult: 3 };
 // 보너스 칸 — 아홉 칸 중 하나에 숨는다
-const BONUS = { x2: { label: '×2', p: 0.1, text: '당첨금 2배' }, free: { label: '한 장 더', p: 0.06, text: '복권 값 · 체력 돌려받음' }, stamp: { label: '도장+2', p: 0.05, text: '도장 2개 더' } };
+const BONUS = { x2: { label: '×2', p: 0.12, text: '당첨금 2배' }, free: { label: '한 장 더', p: 0.08, text: '복권 값 · 체력 돌려받음' }, coin: { label: '용돈', p: 0.1, back: 0.5, text: '복권 값의 절반을 돌려받음' }, stamp: { label: '도장+2', p: 0.08, text: '도장 2개 더' } };   // 금빛 덤 공. p = 나올 확률(×2는 당첨 장, 한 장 더는 꽝 장에서)
 // 긁는 동전 — 산 것 중 가장 좋은 것을 쓴다. r = 긁는 폭
 const COINS = [
   { id: 'c10', name: '10원 동전', price: 0, r: 9, desc: '굴러다니던 동전' },
-  { id: 'c100', name: '100원 동전', price: 3000, r: 12, refund: 0.1, peek: 1, desc: '넓게 긁힌다 · 꽝이면 10% 환불 · 한 장에 한 번 「톡톡」(공 하나의 속을 본다)' },
-  { id: 'c500', name: '500원 동전', price: 12000, r: 15, refund: 0.2, peek: 1, desc: '더 넓게 긁힌다 · 꽝이면 20% 환불 · 「톡톡」 한 번' },
-  { id: 'yeop', name: '행운의 엽전', price: 40000, r: 15, refund: 0.2, luck: 0.1, peek: 2, desc: '꽝이면 20% 환불 · 긁는 복권 당첨 확률 +10% · 「톡톡」 두 번' },
-  { id: 'gold', name: '황금 동전', price: 150000, r: 18, refund: 0.2, luck: 0.1, gold: 2, peek: 3, desc: '위 효과 전부 · 황금 복권이 2배 자주 나온다 · 「톡톡」 세 번' },
+  { id: 'c100', name: '100원 동전', price: 3000, r: 12, refund: 0.1, desc: '넓게 긁힌다 · 꽝이면 10% 환불' },
+  { id: 'c500', name: '500원 동전', price: 12000, r: 15, refund: 0.2, desc: '더 넓게 긁힌다 · 꽝이면 20% 환불' },
+  { id: 'yeop', name: '행운의 엽전', price: 40000, r: 15, refund: 0.2, luck: 0.1, desc: '꽝이면 20% 환불 · 긁는 복권 당첨 확률 +10%' },
+  { id: 'gold', name: '황금 동전', price: 150000, r: 18, refund: 0.2, luck: 0.1, gold: 2, desc: '위 효과 전부 · 황금 복권이 2배 자주 나온다' },
 ];
 // 피버 타임 — need번 연달아 당첨되면 다음 plays판 동안 당첨금 ×mult, 당첨 확률 +luck
 const FEVER = { need: 3, plays: 3, mult: 1.5, luck: 0.1 };
@@ -278,8 +276,8 @@ const MISSIONS = [
   { id: 'maxbet', text: '가게 한도를 꽉 채워 걸기', need: 1, on: 'maxbet', week: 6 },
   // 즉석 복권 편(1장)의 과제들
   { id: 'tool1', text: '긁는 중에 도구 하나 쓰기', need: 1, on: 'livecheat' },
-  { id: 'clean', text: '벌점 무늬가 있는 복권을 벌점 없이 끝내기', need: 1, on: 'clean' },
-  { id: 'clean3', text: '벌점 무늬 복권 3장을 벌점 없이 끝내기', need: 3, on: 'clean', week: 2 },
+  { id: 'clean', text: '금빛 덤 공이 든 복권 긁기', need: 1, on: 'bonusball' },
+  { id: 'clean3', text: '금빛 덤 공이 든 복권 3장 긁기', need: 3, on: 'bonusball', week: 2 },
   { id: 'flip', text: '도구로 꽝을 당첨으로 뒤집기', need: 1, on: 'flip', week: 2 },
   { id: 'near', text: '아깝다 게이지 터뜨리기', need: 1, on: 'near' },
 ];
